@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Main Hall Blockout</title>
+<meta name="claude:search" content="Begehbares 3D-Blockout der Main Hall eines VRChat-Clubs zur Konzeptentscheidung. Man fliegt um die Halle oder läuft auf Avatarhöhe hindurch, wechselt auf den Staff-Ring und verstellt Hallenmaßstab, Deckenhöhe, Balkonhöhe und Sofa-Radius. Graue Volumen auf dunklem Pflaumenton, mit Kennzahlen zu Fläche und Sitzplätzen.">
+<style>
+:root{color-scheme:dark;--bg:#1a0f1f;--panel:rgba(26,15,31,.88);--ink:#f4eef7;--mute:#b9a9c4;--line:rgba(255,255,255,.12);--acc:#ff8fa3;--teal:#7fd1bd}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ui{position:fixed;top:12px;left:12px;width:300px;max-height:calc(100% - 24px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;backdrop-filter:blur(8px)}
+h1{font-size:18px;line-height:1.15;margin:0 0 2px;font-weight:600}
+.sub{color:var(--mute);font-size:13px;margin:0 0 10px}
+h2{font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--mute)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button{font:inherit;font-size:13px;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:9px;padding:8px 8px;min-height:36px;cursor:pointer;text-align:left}
+button:disabled{opacity:.45;cursor:default}
+button:hover{background:rgba(255,255,255,.13)}
+button.on{border-color:var(--acc);background:rgba(255,143,163,.16)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+label.r{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin:8px 0;font-size:13px}
+label.r input{grid-column:1/-1;width:100%;accent-color:var(--acc)}
+label.r b{font-weight:600;color:var(--acc)}
+label.t{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0;cursor:pointer}
+label.t input{width:16px;height:16px;accent-color:var(--acc)}
+.kpi{display:grid;grid-template-columns:1fr auto;gap:3px 10px;font-size:13px}
+.kpi span:nth-child(even){font-weight:600;text-align:right;font-variant-numeric:tabular-nums}
+.warn{color:#ffb86b}
+#hint{position:fixed;left:50%;bottom:14px;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-size:13px;color:var(--mute);max-width:calc(100% - 24px);text-align:center}
+#tog{display:none;position:fixed;top:12px;left:12px;z-index:2}
+.note{font-size:12px;color:var(--mute);margin-top:10px}
+#load{position:fixed;inset:0;display:grid;place-items:center;color:var(--mute)}
+@media(max-width:700px){#ui{width:calc(100% - 24px);max-height:55%;top:auto;bottom:60px}#ui.hide{display:none}#tog{display:block}}
+</style>
+</head>
+<body>
+<div id="load">Main Hall wird geladen …</div>
+<canvas id="c" aria-label="3D-Ansicht der Main Hall"></canvas>
+<button id="tog" aria-controls="ui">Panel</button>
+<div id="ui">
+  <h1>Main Hall · Blockout v0.1</h1>
+  <p class="sub">Revelry Club / Midnight Secret Garden. Maße angenommen, Pläne waren „not to scale“.</p>
+  <h2>Ansicht</h2>
+  <div class="views" id="views"></div>
+  <h2>Parameter</h2>
+  <label class="r">Hallenmaßstab <b id="v_k"></b><input id="k" type="range" min="0.75" max="1.3" step="0.05"></label>
+  <label class="r">Sofa-Radius Satelliten <b id="v_sr"></b><input id="sr" type="range" min="3" max="5.5" step="0.1"></label>
+  <label class="r">Höhe Staff-Ring <b id="v_bh"></b><input id="bh" type="range" min="3" max="7" step="0.25"></label>
+  <label class="r">Breite Staff-Ring <b id="v_bw"></b><input id="bw" type="range" min="1.5" max="4" step="0.25"></label>
+  <label class="r">Deckenhöhe <b id="v_ch"></b><input id="ch" type="range" min="6" max="14" step="0.5"></label>
+  <h2>Sichtlinien Satelliten → Main</h2>
+  <div class="views" id="presets" style="margin-bottom:4px"><button data-p="0">Plan wie gezeichnet</button><button data-p="1">Lehne + Bühne</button><button data-p="2">Graben 0,6 m</button><button data-p="3">Graben 0,45 + Bühne 0,8</button></div>
+  <label class="r">Höhe Main Stage <b id="v_ms"></b><input id="ms" type="range" min="0.4" max="1.4" step="0.05"></label>
+  <label class="r">Cream-Sofas, Bogen je Seite <b id="v_cs"></b><input id="cs" type="range" min="0" max="60" step="1"></label>
+  <label class="r">Cream-Sofas, Lehnenhöhe <b id="v_cb"></b><input id="cb" type="range" min="0.45" max="1" step="0.05"></label>
+  <label class="r">Graben um Main (Tiefe) <b id="v_md"></b><input id="md" type="range" min="0" max="0.9" step="0.05"></label>
+  <label class="r">Podest Satelliten-Sofas <b id="v_pod"></b><input id="pod" type="range" min="0" max="0.6" step="0.05"></label>
+  <label class="t"><input type="checkbox" id="t_sight">Sichtlinien zeigen (grün: alles frei, orange: nur Oberkörper, rot: nichts)</label>
+  <h2>Einblenden</h2>
+  <label class="t"><input type="checkbox" id="t_avatars">55 Avatare (Dummies)</label>
+  <label class="t"><input type="checkbox" id="t_curtains">Sofa-Vorhänge S1–S4 zu</label>
+  <label class="t"><input type="checkbox" id="t_ring">Staff-Ring + DJ-Booth</label>
+  <label class="t"><input type="checkbox" id="t_ceiling">Decke</label>
+  <label class="t"><input type="checkbox" id="t_labels">Beschriftung</label>
+  <label class="t"><input type="checkbox" id="t_grid">1-m-Raster</label>
+  <h2>Kennzahlen</h2>
+  <div class="kpi" id="kpi"></div>
+  <h2>Übergabe</h2>
+  <button id="copy" style="width:100%">Maße als JSON kopieren</button>
+  <h2>XR · XREAL AURA</h2>
+  <div class="views"><button id="xrvr" disabled>VR 1:1</button><button id="xrar" disabled>Tisch-Modell 1:50</button></div>
+  <p class="note" id="xrmsg">Prüfe WebXR …</p>
+  <p class="note"><b>VR:</b> links pinchen und Hand bewegen = gehen und fliegen (alle 3 Achsen), rechts pinchen und Hand seitlich = drehen, beide gleichzeitig kurz = nächste Ansicht. <b>Tisch:</b> links pinchen und ziehen = verschieben, rechts seitlich = drehen, beide = zurücksetzen. Gamepad: Sticks.</p>
+  <p class="note">Graue Volumen, keine Assets. Avatar-Augenhöhe 1,55 m, sitzend 1,2 m.</p>
+</div>
+<div id="hint"></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.157.0/build/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const P0={k:1,sr:3.6,bh:4.5,bw:2.5,ch:9,avatars:true,curtains:false,ring:true,ceiling:false,labels:true,grid:false,ms:0.6,cs:57,cb:0.95,pod:0,sight:true,md:0};
+let P=Object.assign({},P0,(window.claude?.hot?.data)||{});
+
+// ---------- plan geometry (px from guest-floor plan, centre 818/800) ----------
+const MPX=0.035; // m per plan px at scale 1 -> hall ≈ 36 × 30 m
+const pm=(x,y)=>[(x-818)*MPX*P.k,(y-800)*MPX*P.k];
+const OUT=[[930,440,'c'],[700,440,'w'],[640,392,'w'],[560,378,'w'],[470,380,'w'],[400,400,'w'],[345,440,'w'],[315,500,'w'],[303,590,'w'],[310,680,'w'],[335,730,'w'],[370,770,'o'],[370,860,'w'],[330,890,'w'],[300,950,'w'],[292,1030,'w'],[300,1110,'w'],[330,1170,'w'],[390,1215,'w'],[470,1235,'w'],[560,1235,'w'],[640,1210,'w'],[700,1145,'w'],[745,1145,'o'],[890,1145,'w'],[935,1145,'w'],[990,1200,'w'],[1060,1228,'w'],[1140,1235,'w'],[1220,1225,'w'],[1290,1185,'w'],[1330,1120,'w'],[1345,1020,'w'],[1340,940,'w'],[1310,890,'w'],[1268,860,'o'],[1268,770,'w'],[1300,740,'w'],[1325,680,'w'],[1335,590,'w'],[1325,500,'w'],[1300,440,'w'],[1250,400,'w'],[1180,380,'w'],[1100,378,'w'],[1020,390,'w'],[960,410,'w']];
+const SAT=[['S1',500,577,'#c86fa0'],['S2',1135,577,'#d0566e'],['S3',500,1025,'#b98ad6'],['S4',1135,1025,'#6f86c8']];
+const STAGE_R=2.2, MAIN_R=4, EYE=1.55, SEAT_EYE=1.2;
+
+// ---------- three setup ----------
+const cv=$('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const BG=new THREE.Color('#120a16'),FOG=new THREE.Fog('#120a16',70,160);
+scene.background=BG;scene.fog=FOG;
+const cam=new THREE.PerspectiveCamera(60,1,0.05,400);
+const hemi=new THREE.HemisphereLight('#c8b6e2','#2a1630',0.75);scene.add(hemi);
+let xrMode=null;const AR_S=0.02;const arPos=new THREE.Vector3(0,0.75,-0.7);let arRot=0;
+const dl=new THREE.DirectionalLight('#ffffff',0.35);dl.position.set(10,30,15);scene.add(dl);
+let G=new THREE.Group();scene.add(G);
+const mats={};
+const M=(c,o={})=>{const key=c+JSON.stringify(o);return mats[key]||(mats[key]=new THREE.MeshLambertMaterial(Object.assign({color:c},o)))};
+const add=(geo,mat,x=0,y=0,z=0,ry=0,grp=G)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.y=ry;grp.add(m);return m};
+
+function inPoly(x,z,pts){let ins=false;for(let i=0,j=pts.length-1;i<pts.length;j=i++){const[xi,zi]=pts[i],[xj,zj]=pts[j];if(((zi>z)!=(zj>z))&&(x<(xj-xi)*(z-zi)/(zj-zi)+xi))ins=!ins}return ins}
+function area(pts){let a=0;for(let i=0,j=pts.length-1;i<pts.length;j=i++)a+=(pts[j][0]+pts[i][0])*(pts[j][1]-pts[i][1]);return Math.abs(a/2)}
+function seg(x1,z1,x2,z2,h,y0,mat,t=0.3){const dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz);return add(new THREE.BoxGeometry(L+t,h,t),mat,(x1+x2)/2,y0+h/2,(z1+z2)/2,-Math.atan2(dz,dx))}
+function arc(cx,cz,ri,ro,a1,a2,h,y0,mat){const s=new THREE.Shape();s.absarc(0,0,ro,-a2,-a1,false);s.absarc(0,0,ri,-a1,-a2,true);const g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:40});g.rotateX(-Math.PI/2);return add(g,mat,cx,y0,cz)}
+let OBS=[];
+function sofa(cx,cz,r,a1,a2,col,y0=0,top=0.95){if(a2-a1<0.01)return 0;OBS.push(arc(cx,cz,r,r+0.9,a1,a2,0.45,y0,M(col)));if(top>0.46)OBS.push(arc(cx,cz,r+0.65,r+0.9,a1,a2,top-0.45,y0+0.45,M(col)));return (r+0.45)*(a2-a1)/0.75}
+function label(txt,x,y,z,size=1){if(!P.labels)return;const c=document.createElement('canvas'),g=c.getContext('2d');const f=64;g.font=`600 ${f}px Inter,system-ui,sans-serif`;const w=Math.ceil(g.measureText(txt).width)+40;c.width=w;c.height=f+30;g.font=`600 ${f}px Inter,system-ui,sans-serif`;g.fillStyle='rgba(26,15,31,.72)';g.beginPath();g.roundRect(0,0,w,f+30,24);g.fill();g.fillStyle='#f4eef7';g.textBaseline='middle';g.fillText(txt,20,(f+30)/2+3);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:t,depthTest:false,transparent:true}));sp.renderOrder=10;const hgt=0.9*size;sp.scale.set(hgt*w/(f+30),hgt,1);sp.position.set(x,y,z);G.add(sp)}
+
+let K={}; // kpis + export
+const ROT=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
+
+function build(){
+  scene.remove(G);G.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material?.map)o.material.map.dispose()});
+  G=new THREE.Group();scene.add(G);OBS=[];
+  if(xrMode==='ar'){G.scale.setScalar(AR_S);G.position.copy(arPos);G.rotation.y=arRot}
+  const H=Math.max(P.ch,P.bh+3.2);
+  const pts=OUT.map(([x,y])=>pm(x,y));
+  // floor
+  const sh=new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z)));
+  const[mx,mz]=pm(818,797);const MD=P.md,MRO=MAIN_R+2.4;
+  if(MD>0){const h=new THREE.Path();h.absarc(mx,-mz,MRO,0,Math.PI*2,true);sh.holes.push(h)}
+  const fg=new THREE.ShapeGeometry(sh,48);fg.rotateX(-Math.PI/2);add(fg,M('#3a2a44'));
+  if(P.ceiling){const cg=new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z))));cg.rotateX(-Math.PI/2);add(cg,M('#24172b',{side:THREE.DoubleSide}),0,H,0)}
+  // walls / openings / curtain
+  const wall=M('#5b4a66'),wallHi=M('#4a3b55');
+  let curtainZ=0,curtainX=[0,0];
+  pts.forEach((p,i)=>{const q=pts[(i+1)%pts.length],t=OUT[i][2];
+    if(t==='w')seg(p[0],p[1],q[0],q[1],H,0,wall);
+    else if(t==='o')seg(p[0],p[1],q[0],q[1],H-3.2,3.2,wallHi);
+    else{seg(p[0],p[1],q[0],q[1],H-4.5,4.5,wallHi);seg(p[0],p[1],q[0],q[1],4.5,0,M('#6a3a8c',{transparent:true,opacity:.85}),0.15);curtainZ=p[1];curtainX=[q[0],p[0]]}
+  });
+  // posters
+  [[508,393],[1128,393],[500,1225],[1135,1225],[375,470],[1262,470],[340,1090],[1300,1080]].forEach(([x,y])=>{const[a,b]=pm(x,y);const ang=Math.atan2(-b,-a);add(new THREE.BoxGeometry(0.08,1.6,2.4),M('#c06a9a'),a+Math.cos(ang)*0.5,2.6,b+Math.sin(ang)*0.5,-ang)});
+  // main stage + runway
+  add(new THREE.CylinderGeometry(MAIN_R,MAIN_R,P.ms+MD,64),M('#a98bd0'),mx,(P.ms-MD)/2,mz);
+  if(MD>0){const rg2=new THREE.RingGeometry(MAIN_R,MRO,64);rg2.rotateX(-Math.PI/2);add(rg2,M('#2e2138'),mx,-MD,mz);
+    add(new THREE.CylinderGeometry(MRO,MRO,MD,64,1,true),M('#4a3b55',{side:THREE.DoubleSide}),mx,-MD/2,mz);
+    add(new THREE.TorusGeometry(MRO,0.05,6,64),M('#d8b26a'),mx,0.01,mz).rotation.x=Math.PI/2;
+    const n=Math.max(2,Math.ceil(MD/0.18));for(let i=1;i<n;i++){const top=-i*MD/n;add(new THREE.BoxGeometry(2.2,top+MD,0.32),M('#5b4a66'),mx,-MD+(top+MD)/2,mz+MRO-0.16-(i-1)*0.32)}}
+  add(new THREE.TorusGeometry(MAIN_R,0.05,8,64),M('#d8b26a'),mx,P.ms+0.02,mz).rotation.x=Math.PI/2;
+  const rw=[[700,450],[935,450],[875,520],[880,600],[910,680],[726,680],[756,600],[760,520]].map(([x,y])=>pm(x,y));
+  const rs=new THREE.Shape(rw.map(([x,z])=>new THREE.Vector2(x,-z)));const rg=new THREE.ExtrudeGeometry(rs,{depth:P.ms+MD,bevelEnabled:false});rg.rotateX(-Math.PI/2);OBS.push(add(rg,M('#9c80c4'),0,-MD,0));
+  label('MAIN',mx,3.2,mz,1.2);label('RUNWAY',mx,2.4,pm(0,560)[1]);
+  // cream crescents
+  let seats=0;
+  const ch=P.cs*Math.PI/180;
+  seats+=sofa(mx,mz,MAIN_R+1.4,Math.PI-ch,Math.PI+ch,'#ecd3a5',-MD,P.cb);
+  seats+=sofa(mx,mz,MAIN_R+1.4,-ch,ch,'#ecd3a5',-MD,P.cb);
+  // satellites
+  const satW=[];
+  SAT.forEach(([n,x,y,col])=>{const[sx,sz]=pm(x,y);const a0=Math.atan2(mz-sz,mx-sx),open=1.05;
+    OBS.push(add(new THREE.CylinderGeometry(STAGE_R,STAGE_R,0.5,48),M('#c7aee6'),sx,0.25,sz));
+    if(P.pod>0)OBS.push(arc(sx,sz,P.sr-0.4,P.sr+1.05,a0+open,a0+2*Math.PI-open,P.pod,0,M('#4b3560')));
+    add(new THREE.TorusGeometry(STAGE_R,0.04,8,48),M('#d8b26a'),sx,0.52,sz).rotation.x=Math.PI/2;
+    seats+=sofa(sx,sz,P.sr,a0+open,a0+2*Math.PI-open,'#7a52a6',P.pod);
+    // overhead curtain rail
+    add(new THREE.TorusGeometry(P.sr+1.1,0.06,6,64),M('#3c2a48'),sx,3.4,sz).rotation.x=Math.PI/2;
+    if(P.curtains){const cg=new THREE.CylinderGeometry(P.sr+1.1,P.sr+1.1,3.3,64,1,true);add(cg,M('#6a3a8c',{transparent:true,opacity:.55,side:THREE.DoubleSide}),sx,1.7,sz)}
+    if(xrMode!=='ar'){const pl=new THREE.PointLight(col,18,14,1.6);pl.position.set(sx,4,sz);G.add(pl)}
+    label(n,sx,2.4,sz);satW.push({n,x:+sx.toFixed(2),z:+sz.toFixed(2)});
+  });
+  if(xrMode!=='ar'){const ml=new THREE.PointLight('#ffffff',30,20,1.5);ml.position.set(mx,6,mz);G.add(ml)}
+  // backstage +1 m behind curtain
+  const bd=6,[bx1,bx2]=[Math.min(...curtainX),Math.max(...curtainX)];
+  add(new THREE.BoxGeometry(bx2-bx1,1,bd),M('#3f6e64'),(bx1+bx2)/2,0.5,curtainZ-bd/2);
+  seg(bx1,curtainZ,bx1,curtainZ-bd,H,0,wall);seg(bx2,curtainZ,bx2,curtainZ-bd,H,0,wall);seg(bx1,curtainZ-bd,bx2,curtainZ-bd,H,0,wall);
+  label('BACKSTAGE +1 m',(bx1+bx2)/2,2.6,curtainZ-bd/2,0.8);
+  // private vestibules (absolute 4 m high)
+  [1,-1].forEach(sd=>{const X=x=>sd>0?x:1636-x;const v=(x,y)=>pm(X(x),y);const vw=M('#4e5f5a');const h=4;
+    const fl=[v(135,705),v(268,705),v(268,930),v(135,930)];const xs=fl.map(p=>p[0]),zs=fl.map(p=>p[1]);
+    add(new THREE.BoxGeometry(Math.max(...xs)-Math.min(...xs),0.05,Math.max(...zs)-Math.min(...zs)),M('#3c4f4a'),(Math.max(...xs)+Math.min(...xs))/2,0.02,(Math.max(...zs)+Math.min(...zs))/2);
+    const s=(a,b,c,d)=>{const p=v(a,b),q=v(c,d);seg(p[0],p[1],q[0],q[1],h,0,vw)};
+    s(135,705,268,705);s(135,930,268,930);s(135,705,135,930);s(268,705,268,785);s(268,855,268,930);s(268,785,370,785);s(268,855,370,855);
+    const pa=v(268,785),pb=v(370,855);add(new THREE.BoxGeometry(Math.abs(pb[0]-pa[0]),0.05,Math.abs(pb[1]-pa[1])),M('#3c4f4a'),(pa[0]+pb[0])/2,0.02,(pa[1]+pb[1])/2);
+    [[160,243,712],[160,243,923]].forEach(([a,b,y])=>{const p=v(a,y),q=v(b,y);seg(p[0],p[1],q[0],q[1],2.6,0,M('#4a2470'),0.2)});
+    const c=v(200,818);label('PRIVATE ×2',c[0],3,c[1],0.8)});
+  // entry corridor + spare tablet
+  const e1=pm(745,1145),e2=pm(890,1145);const eL=5;
+  seg(e1[0],e1[1],e1[0],e1[1]+eL,3.6,0,wall);seg(e2[0],e2[1],e2[0],e2[1]+eL,3.6,0,wall);
+  add(new THREE.BoxGeometry(e2[0]-e1[0],0.05,eL),M('#3a2a44'),(e1[0]+e2[0])/2,0.02,e1[1]+eL/2);
+  const tb=pm(725,1120);add(new THREE.BoxGeometry(0.6,1.2,0.3),M('#7fd1bd'),tb[0],0.6,tb[1]);
+  label('GUEST ENTRY',(e1[0]+e2[0])/2,3,e1[1]+1.5,0.8);
+  // staff ring
+  const ringOut=[];
+  if(P.ring){const B=P.bh,W=P.bw,slab=M('#5fa894'),glass=M('#9fe0cf',{transparent:true,opacity:.35});
+    const n=pts.length;const nrm=[];
+    for(let i=0;i<n;i++){const p=pts[i],q=pts[(i+1)%n];const dx=q[0]-p[0],dz=q[1]-p[1],L=Math.hypot(dx,dz)||1;let nx=-dz/L,nz=dx/L;const mx2=(p[0]+q[0])/2,mz2=(p[1]+q[1])/2;if(!inPoly(mx2+nx*0.6,mz2+nz*0.6,pts)){nx=-nx;nz=-nz}nrm.push([nx,nz]);
+      const o=W/2;seg(p[0]+nx*o,p[1]+nz*o,q[0]+nx*o,q[1]+nz*o,0.3,B-0.3,slab,W);
+      seg(p[0]+nx*W,p[1]+nz*W,q[0]+nx*W,q[1]+nz*W,1.1,B,glass,0.06);}
+    for(let i=0;i<n;i++){const a=nrm[(i-1+n)%n],b=nrm[i];let nx=a[0]+b[0],nz=a[1]+b[1];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;add(new THREE.CylinderGeometry(W/2,W/2,0.3,20),slab,pts[i][0]+nx*W/2,B-0.15,pts[i][1]+nz*W/2)}
+    // DJ booth above backstage
+    add(new THREE.BoxGeometry(bx2-bx1,0.3,bd),M('#e8e0f0'),(bx1+bx2)/2,B-0.15,curtainZ-bd/2);
+    add(new THREE.BoxGeometry(3.2,1.05,0.9),M('#2a2233'),(bx1+bx2)/2,B+0.52,curtainZ-1.2);
+    seg(bx1,curtainZ,bx2,curtainZ,1.1,B,glass,0.06);
+    label('DJ BOOTH',(bx1+bx2)/2,B+2.4,curtainZ-2);label('STAFF-RING',pts[9][0]+3,B+1.8,pts[9][1]);
+    // sofa access points
+    SAT.forEach(([n,x,y,col])=>{const[sx,sz]=pm(x,y);let best=null,bd2=1e9;pts.forEach((p,i)=>{const d=(p[0]-sx)**2+(p[1]-sz)**2;if(d<bd2){bd2=d;best=i}});const p=pts[best],nn=nrm[best];add(new THREE.CylinderGeometry(0.45,0.45,0.08,24),M(col),p[0]+nn[0]*W*0.5,B+0.04,p[1]+nn[1]*W*0.5)});
+  }
+  // avatars
+  if(P.avatars){let s=11;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;const cap=new THREE.CapsuleGeometry(0.24,1.1,4,10);const cols=['#e6d3ff','#ffd1dc','#c9f1e6','#fff1c2','#d6e4ff'];let placed=0;const occ=[];
+    const ok=(x,z)=>{if(!inPoly(x,z,pts))return false;if(Math.hypot(x-mx,z-mz)<MAIN_R+2.6)return false;for(const[n,a,b]of SAT){const[sx,sz]=pm(a,b);if(Math.hypot(x-sx,z-sz)<P.sr+1.2)return false}if(z<curtainZ+4&&Math.abs(x-mx)<5)return false;for(const o of occ)if(Math.hypot(o[0]-x,o[1]-z)<0.9)return false;return true};
+    // seated: 5 per satellite, 4 per crescent
+    SAT.forEach(([n,a,b])=>{const[sx,sz]=pm(a,b);const a0=Math.atan2(mz-sz,mx-sx);for(let i=0;i<5;i++){const ang=a0+1.3+i*0.85;const r=P.sr+0.45;const m=add(cap,M(cols[i%5]),sx+Math.cos(ang)*r,0.75+P.pod,sz+Math.sin(ang)*r);m.scale.y=0.8;placed++}});
+    if(ch>0.05)[Math.PI,0].forEach(c=>{for(let i=0;i<4;i++){const ang=c-ch*0.8+i*ch*1.6/3,r=MAIN_R+1.85;const m=add(cap,M(cols[(i+2)%5]),mx+Math.cos(ang)*r,0.75-MD,mz+Math.sin(ang)*r);m.scale.y=0.8;OBS.push(m);placed++}});
+    let guard=0;while(placed<55&&guard++<5000){const x=(rnd()-.5)*40*P.k,z=(rnd()-.5)*34*P.k;if(ok(x,z)){occ.push([x,z]);{const sm=add(cap,M(cols[placed%5]),x,0.79,z);if(window.__crowd)OBS.push(sm)}placed++}}
+  }
+  if(P.grid){const g=new THREE.GridHelper(80,80,'#7a6a88','#3a2d44');g.position.y=0.03;G.add(g)}
+  // sightlines: 12 seats per satellite (back arc) -> main performer
+  G.updateMatrixWorld(true);const rc=new THREE.Raycaster();let okU=0,okF=0,tot=0;const lp=[],lc=[];
+  SAT.forEach(([n,x,y])=>{const[sx,sz]=pm(x,y);const a0=Math.atan2(mz-sz,mx-sx),open=1.05;
+    for(let i=0;i<12;i++){const ang=a0+open+0.15+i*(2*Math.PI-2*open-0.3)/11;const r=P.sr+0.4;const e=new THREE.Vector3(sx+Math.cos(ang)*r,P.pod+SEAT_EYE,sz+Math.sin(ang)*r);
+      const tU=new THREE.Vector3(mx,P.ms+1.0,mz);const dir=new THREE.Vector3(mx-e.x,0,mz-e.z).normalize();const tF=new THREE.Vector3(mx-dir.x*(MAIN_R-0.6),P.ms+0.15,mz-dir.z*(MAIN_R-0.6));
+      const vis=t=>{const d=t.clone().sub(e),L=d.length();rc.set(e,d.normalize());rc.far=L-0.2;return rc.intersectObjects(OBS,false).length===0};
+      const u=vis(tU),f=vis(tF);tot++;if(u)okU++;if(f)okF++;lp.push(e.x,e.y,e.z,tF.x,tF.y,tF.z);const c=f?[0.45,0.95,0.6]:u?[1,0.72,0.3]:[1,0.3,0.38];lc.push(...c,...c)}});
+  if(P.sight){const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));lg.setAttribute('color',new THREE.Float32BufferAttribute(lc,3));const ls=new THREE.LineSegments(lg,new THREE.LineBasicMaterial({vertexColors:true,transparent:true,opacity:.85,depthTest:false}));ls.renderOrder=9;G.add(ls)}
+  // KPIs
+  const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
+  const A=area(pts);
+  K={hall_w:Math.max(...xs)-Math.min(...xs),hall_d:Math.max(...zs)-Math.min(...zs),area:A,perGuest:A/55,seats:Math.floor(seats),clear:P.sr-STAGE_R,H,B:P.bh,head:P.bh-0.3,above:H-P.bh,sU:okU,sF:okF,sT:tot};
+  K.export={note:'Blockout v0.1 – angenommene Maße in Metern, Ursprung = Hallenmitte, +z = Gästeeingang, Unity: x=x, z=z, y=oben',hallScale:P.k,hall:{width:+K.hall_w.toFixed(2),depth:+K.hall_d.toFixed(2),wallHeight:H,outline:pts.map(p=>[+p[0].toFixed(2),+p[1].toFixed(2)])},mainStage:{x:+mx.toFixed(2),z:+mz.toFixed(2),radius:MAIN_R,height:P.ms},satellites:satW.map(s=>Object.assign(s,{stageRadius:STAGE_R,stageHeight:0.5,sofaInnerRadius:P.sr,sofaDepth:0.9,curtainRailRadius:+(P.sr+1.1).toFixed(2),railHeight:3.4})),creamSofas:{innerRadius:MAIN_R+1.4,spanDegPerSide:2*P.cs,backHeight:P.cb},satellitePodium:P.pod,moat:{depth:MD,innerRadius:MAIN_R,outerRadius:MRO},curtain:{z:+curtainZ.toFixed(2),x1:+bx1.toFixed(2),x2:+bx2.toFixed(2),height:4.5},backstage:{floor:1,depth:bd},staffRing:{height:P.bh,width:P.bw,railing:1.1},entry:{x1:+e1[0].toFixed(2),x2:+e2[0].toFixed(2),z:+e1[1].toFixed(2),doorHeight:3.2}};
+  drawKpi();
+  VIEWS_CTX={mx,mz,curtainZ,bx:(bx1+bx2)/2,e:[(e1[0]+e2[0])/2,e1[1]],pts};
+}
+let VIEWS_CTX;
+function drawKpi(){const f=(v,d=1)=>v.toFixed(d).replace('.',',');
+  const rows=[['Sicht Satelliten → Tänzer Main',`${K.sU} / ${K.sT}`],['Sicht → Bühnenboden Main',`${K.sF} / ${K.sT}`],['Halle (B × T)',`${f(K.hall_w)} × ${f(K.hall_d)} m`],['Grundfläche',`${Math.round(K.area)} m²`],['Fläche je Gast (55)',`${f(K.perGuest)} m²`],['Sitzplätze ca.',`${K.seats}`],['Abstand Bühne–Sofa',`${f(K.clear)} m`],['Durchgang unter Ring',`${f(K.head)} m`],['Raum über Ring',`${f(K.above)} m`]];
+  $('kpi').innerHTML=rows.map(([a,b])=>`<span>${a}</span><span>${b}</span>`).join('')+(K.clear<1.2?'<span class="warn" style="grid-column:1/-1">Sofa-Abstand unter 1,2 m: eng für Tänzer am Sofa.</span>':'');
+}
+
+// ---------- camera control ----------
+let mode='orbit';const orb={t:new THREE.Vector3(0,0,0),r:58,th:0.6,ph:0.95};
+const walk={p:new THREE.Vector3(),yaw:0,pitch:0,eye:EYE,floor:0};
+const keys={};
+function applyCam(){if(mode==='orbit'){const{t,r,th,ph}=orb;cam.position.set(t.x+r*Math.sin(ph)*Math.sin(th),t.y+r*Math.cos(ph),t.z+r*Math.sin(ph)*Math.cos(th));cam.lookAt(t)}else{cam.position.set(walk.p.x,walk.floor+walk.eye,walk.p.z);cam.rotation.set(walk.pitch,walk.yaw,0,'YXZ')}}
+function setWalk(x,z,lookX,lookZ,floor=0,eye=EYE,pitch=0){mode='walk';walk.p.set(x,0,z);walk.floor=floor;walk.eye=eye;walk.yaw=Math.atan2(-(lookX-x),-(lookZ-z));walk.pitch=pitch;hint()}
+const VIEWS=[
+ ['Übersicht',()=>{mode='orbit';orb.t.set(0,0,0);orb.r=58*P.k;orb.th=0.6;orb.ph=0.95;hint()}],
+ ['Draufsicht',()=>{mode='orbit';orb.t.set(0,0,0);orb.r=62*P.k;orb.th=0;orb.ph=0.02;hint()}],
+ ['Gast-Eingang',()=>{const c=VIEWS_CTX;setWalk(c.e[0],c.e[1]+2.5,c.mx,c.mz)}],
+ ['Vor der Main',()=>{const c=VIEWS_CTX;setWalk(c.mx,c.mz+9,c.mx,c.mz,0,EYE,0.05)}],
+ ['Sofa S3',()=>{const c=VIEWS_CTX;const[sx,sz]=pm(500,1025);const a0=Math.atan2(c.mz-sz,c.mx-sx)+Math.PI;setWalk(sx+Math.cos(a0)*(P.sr+0.4),sz+Math.sin(a0)*(P.sr+0.4),sx,sz,P.pod,SEAT_EYE,-0.05)}],
+ ['Im Graben',()=>{const c=VIEWS_CTX;const a=Math.PI+0.5,r=MAIN_R+1.85;setWalk(c.mx+Math.cos(a)*r,c.mz+Math.sin(a)*r,c.mx,c.mz,-P.md,SEAT_EYE,0.05)}],
+ ['Bühne S1',()=>{const c=VIEWS_CTX;const[sx,sz]=pm(500,577);setWalk(sx,sz,c.mx,c.mz,0.5,EYE)}],
+ ['Staff-Ring',()=>{const c=VIEWS_CTX;const p=c.pts[31];const[sx,sz]=pm(1135,1025);P.ring=true;sync();const d=Math.hypot(sx-p[0],sz-p[1]);setWalk(p[0]+(sx-p[0])/d*P.bw*0.5,p[1]+(sz-p[1])/d*P.bw*0.5,sx,sz,P.bh,EYE,-0.45)}],
+ ['DJ-Booth',()=>{const c=VIEWS_CTX;P.ring=true;sync();setWalk(c.bx,c.curtainZ-2.2,c.mx,c.mz,P.bh,EYE,-0.22)}],
+];
+let curView=0;
+$('views').innerHTML=VIEWS.map((v,i)=>`<button data-v="${i}">${v[0]}</button>`).join('');
+$('views').onclick=e=>{const b=e.target.closest('button');if(!b)return;curView=+b.dataset.v;VIEWS[curView][1]();mark()};
+function mark(){[...$('views').children].forEach((b,i)=>b.classList.toggle('on',i===curView))}
+function hint(){$('hint').textContent=mode==='orbit'?'Ziehen: drehen · Rechts/Shift-Ziehen: verschieben · Mausrad: Zoom':'Klick: Maus fangen (Esc lässt los) · WASD/Pfeile: gehen · Shift: schneller · Ziehen: umsehen'}
+
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,b:e.button,s:e.shiftKey,id:e.pointerId};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointerup',e=>{if(drag&&mode==='walk'&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<4&&document.pointerLockElement!==cv){try{const r=cv.requestPointerLock();r?.catch?.(()=>{})}catch(_){}}drag=null});
+cv.addEventListener('contextmenu',e=>e.preventDefault());
+const pinch={};
+cv.addEventListener('pointermove',e=>{
+  if(mode==='walk'&&document.pointerLockElement===cv){look(e.movementX,e.movementY);return}
+  if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+  if(mode==='walk'){look(-dx,-dy);return}
+  if(drag.b===2||drag.s){const s=orb.r*0.0015;const right=new THREE.Vector3(Math.cos(orb.th),0,-Math.sin(orb.th)),fwd=new THREE.Vector3(Math.sin(orb.th),0,Math.cos(orb.th));orb.t.addScaledVector(right,-dx*s).addScaledVector(fwd,-dy*s)}
+  else{orb.th-=dx*0.006;orb.ph=Math.min(1.5,Math.max(0.02,orb.ph-dy*0.006))}
+});
+function look(mx,my){walk.yaw-=mx*0.0025;walk.pitch=Math.max(-1.45,Math.min(1.45,walk.pitch-my*0.0025))}
+cv.addEventListener('wheel',e=>{e.preventDefault();if(mode==='orbit')orb.r=Math.max(4,Math.min(150,orb.r*Math.exp(e.deltaY*0.001)))},{passive:false});
+addEventListener('keydown',e=>{if(e.target.tagName==='INPUT'&&e.target.type==='range')return;keys[e.code]=true;if(mode==='orbit'&&/^(Key[WASD]|Arrow)/.test(e.code)){const c=VIEWS_CTX;curView=-1;mark();setWalk(orb.t.x,orb.t.z+6,orb.t.x,orb.t.z)}});
+addEventListener('keyup',e=>{keys[e.code]=false});
+
+// ---------- params UI ----------
+const cm=v=>`${v.toFixed(2).replace('.',',')} m`;
+const rng=[['ms',cm],['cs',v=>`${Math.round(v*2)}°`],['cb',cm],['pod',cm],['md',cm],['k',v=>`${Math.round(v*100)} %`],['sr',v=>`${v.toFixed(1).replace('.',',')} m`],['bh',v=>`${v.toFixed(2).replace('.',',')} m`],['bw',v=>`${v.toFixed(2).replace('.',',')} m`],['ch',v=>`${v.toFixed(1).replace('.',',')} m`]];
+const tg=['sight','avatars','curtains','ring','ceiling','labels','grid'];
+const PRE=[{ms:0.6,cs:57,cb:0.95,pod:0,md:0},{ms:1.0,cs:57,cb:0.7,pod:0,md:0},{ms:0.6,cs:57,cb:0.95,pod:0,md:0.6},{ms:0.8,cs:57,cb:0.95,pod:0,md:0.45}];
+function sync(){rng.forEach(([id,f])=>{$(id).value=P[id];$('v_'+id).textContent=f(+P[id])});tg.forEach(id=>$('t_'+id).checked=!!P[id]);build();window.claude?.hot?.snapshot?.(()=>P)}
+let pend=0;
+rng.forEach(([id])=>$(id).addEventListener('input',e=>{P[id]=+e.target.value;$('v_'+id).textContent=rng.find(r=>r[0]===id)[1](P[id]);cancelAnimationFrame(pend);pend=requestAnimationFrame(()=>{build();window.claude?.hot?.snapshot?.(()=>P)})}));
+tg.forEach(id=>$('t_'+id).addEventListener('change',e=>{P[id]=e.target.checked;build();window.claude?.hot?.snapshot?.(()=>P)}));
+$('copy').onclick=async()=>{const t=JSON.stringify(K.export,null,1);try{await navigator.clipboard.writeText(t);$('copy').textContent='Kopiert'}catch(_){$('copy').textContent='Kopieren blockiert'}setTimeout(()=>$('copy').textContent='Maße als JSON kopieren',1800)};
+$('presets').onclick=e=>{const b=e.target.closest('button');if(!b)return;Object.assign(P,PRE[+b.dataset.p]);sync()};
+$('tog').onclick=()=>$('ui').classList.toggle('hide');
+
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);resize();
+sync();VIEWS[0][1]();mark();
+$('load').remove();
+// ---------- WebXR ----------
+R.xr.enabled=true;
+const rig=new THREE.Group();scene.add(rig);rig.add(cam);
+const UP=new THREE.Vector3(0,1,0),tmpV=new THREE.Vector3();
+const WALKV=[2,3,4,5,6,7,8,9];let xrv=0,lastBoth=0;
+const ctl=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);c.userData={};
+  c.addEventListener('connected',e=>{c.userData.src=e.data;c.userData.hand=e.data.handedness});
+  c.addEventListener('disconnected',()=>{c.userData={}});
+  c.addEventListener('selectstart',()=>{c.userData.pinch=true;c.userData.start=c.position.clone();c.userData.prev=c.position.clone();c.userData.t=performance.now();both()});
+  c.addEventListener('selectend',()=>{c.userData.pinch=false});return c});
+function both(){const[a,b]=ctl.map(c=>c.userData);if(a.pinch&&b.pinch&&Math.abs(a.t-b.t)<350&&performance.now()-lastBoth>800){lastBoth=performance.now();a.pinch=b.pinch=false;
+  if(xrMode==='ar'){arPos.set(0,0.75,-0.7);arRot=0;G.position.copy(arPos);G.rotation.y=0}else{xrv=(xrv+1)%WALKV.length;VIEWS[WALKV[xrv]][1]();placeRig()}}}
+function placeRig(){rig.position.set(walk.p.x,walk.floor,walk.p.z);rig.rotation.set(0,walk.yaw,0)}
+function turnRig(w){const h=new THREE.Vector3();R.xr.getCamera().getWorldPosition(h);rig.position.sub(h).applyAxisAngle(UP,w).add(h);rig.rotation.y+=w}
+const ramp=(d,max)=>Math.min(1,Math.max(0,(d-0.02)/0.13))*max;
+function xrTick(dt){
+  for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const left=u.hand!=='right';
+    if(xrMode==='vr'){const d=c.position.clone().sub(u.start);
+      if(left){const L=d.length(),sp=ramp(L,4);if(sp>0){d.normalize().multiplyScalar(sp*dt).applyQuaternion(rig.quaternion);rig.position.add(d);if(rig.position.y<-1)rig.position.y=-1}}
+      else{const ax=Math.abs(d.x),w=ramp(ax,1.6);if(w>0)turnRig(-Math.sign(d.x)*w*dt)}}
+    else{const d=c.position.clone().sub(u.prev);u.prev.copy(c.position);
+      if(left){arPos.add(d.applyQuaternion(rig.quaternion));G.position.copy(arPos)}else{arRot+=d.x*5;G.rotation.y=arRot}}}
+  const s=R.xr.getSession();if(s&&xrMode==='vr')for(const src of s.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<4)continue;const x=gp.axes[2],y=gp.axes[3];
+    if(src.handedness==='left'&&Math.hypot(x,y)>0.15){const hq=new THREE.Quaternion();R.xr.getCamera().getWorldQuaternion(hq);const e=new THREE.Euler().setFromQuaternion(hq,'YXZ');rig.position.add(new THREE.Vector3(x,0,y).applyAxisAngle(UP,e.y).multiplyScalar(3*dt))}
+    if(src.handedness==='right'&&Math.abs(x)>0.3)turnRig(-x*1.8*dt)}
+}
+async function startXR(kind){let s;
+  try{s=await navigator.xr.requestSession(kind==='vr'?'immersive-vr':'immersive-ar',{optionalFeatures:['local-floor','hand-tracking']});
+    xrMode=kind;R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);
+    if(kind==='ar'){scene.background=null;scene.fog=null;R.setClearColor(0x000000,0);hemi.intensity=1.6;rig.position.set(0,0,0);rig.rotation.set(0,0,0);build()}
+    else{if(mode==='orbit'){xrv=0;VIEWS[WALKV[0]][1]()}placeRig()}
+    s.addEventListener('end',()=>{const wasAR=xrMode==='ar';xrMode=null;rig.position.set(0,0,0);rig.rotation.set(0,0,0);scene.background=BG;scene.fog=FOG;hemi.intensity=0.75;if(wasAR)build()});
+  }catch(e){xrMode=null;try{s?.end()}catch(_){}$('xrmsg').textContent='XR-Start fehlgeschlagen: '+e.message}
+}
+(async()=>{const m=$('xrmsg');if(!navigator.xr){m.textContent='Kein WebXR in diesem Browser oder Fenster. Auf der Aura die GitHub-Pages-Adresse direkt in Chrome öffnen.';return}
+  let vr=false,ar=false;try{vr=await navigator.xr.isSessionSupported('immersive-vr')}catch(_){}try{ar=await navigator.xr.isSessionSupported('immersive-ar')}catch(_){}
+  $('xrvr').disabled=!vr;$('xrar').disabled=!ar;m.textContent=vr||ar?'WebXR bereit.':'WebXR wird hier nicht angeboten (eingebettet oder kein XR-Gerät).'})();
+$('xrvr').onclick=()=>startXR('vr');$('xrar').onclick=()=>startXR('ar');
+
+let last=performance.now();
+function tick(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+  if(R.xr.isPresenting){xrTick(dt);if(xrMode==='vr'){R.xr.getCamera().getWorldPosition(tmpV);for(const o of G.children)if(o.isSprite)o.visible=o.position.distanceTo(tmpV)>7}R.render(scene,cam);return}
+  if(mode==='walk'){const sp=(keys.ShiftLeft||keys.ShiftRight?7:3.2)*dt;let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD||keys.ArrowRight)s++;if(keys.KeyA||keys.ArrowLeft)s--;
+    if(f||s){const sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);walk.p.x+=(-sy*f+cy*s)*sp;walk.p.z+=(-cy*f-sy*s)*sp}}
+  applyCam();for(const o of G.children)if(o.isSprite)o.visible=o.position.distanceTo(cam.position)>7;R.render(scene,cam)}
+R.setAnimationLoop(tick);
+window.__set=o=>{Object.assign(P,o);sync();return [K.sU,K.sF,K.sT]};
+window.__view=i=>{curView=i;VIEWS[i][1]();mark();applyCam();R.render(scene,cam)};
+}
+</script>
+</body>
+</html>
