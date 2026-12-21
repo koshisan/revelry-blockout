@@ -72,7 +72,7 @@ label.t input{width:16px;height:16px;accent-color:var(--acc)}
   <h2>XR · XREAL AURA</h2>
   <div class="views"><button id="xrvr" disabled>VR 1:1</button><button id="xrar" disabled>Tisch-Modell 1:50</button></div>
   <p class="note" id="xrmsg">Prüfe WebXR …</p>
-  <p class="note"><b>VR:</b> links pinchen und Hand bewegen = gehen und fliegen (alle 3 Achsen), rechts pinchen und Hand seitlich = drehen, beide gleichzeitig kurz = nächste Ansicht. <b>Tisch:</b> links pinchen und ziehen = verschieben, rechts seitlich = drehen, beide = zurücksetzen. Gamepad: Sticks.</p>
+  <p class="note"><b>VR:</b> links pinchen und Hand bewegen = gehen und fliegen (alle 3 Achsen), rechts pinchen und Hand seitlich = drehen, beide gleichzeitig kurz = nächste Ansicht. <b>Tisch:</b> links pinchen und ziehen = verschieben, rechts seitlich = drehen, beide pinchen und Hände auseinander/zusammen = größer/kleiner (1:200 bis 1:4), beide kurz antippen = zurücksetzen. Gamepad: Sticks.</p>
   <p class="note">Graue Volumen, keine Assets. Avatar-Augenhöhe 1,55 m, sitzend 1,2 m.</p>
 </div>
 <div id="hint"></div>
@@ -99,7 +99,7 @@ const BG=new THREE.Color('#120a16'),FOG=new THREE.Fog('#120a16',70,160);
 scene.background=BG;scene.fog=FOG;
 const cam=new THREE.PerspectiveCamera(60,1,0.05,400);
 const hemi=new THREE.HemisphereLight('#c8b6e2','#2a1630',0.75);scene.add(hemi);
-let xrMode=null;const AR_S=0.02;const arPos=new THREE.Vector3(0,0.75,-0.7);let arRot=0;
+let xrMode=null;const AR_S0=0.02;let arS=AR_S0,two=null;const arPos=new THREE.Vector3(0,0.75,-0.7);let arRot=0;
 const dl=new THREE.DirectionalLight('#ffffff',0.35);dl.position.set(10,30,15);scene.add(dl);
 let G=new THREE.Group();scene.add(G);
 const mats={};
@@ -120,7 +120,7 @@ const ROT=(()=>{let s=7;return()=>(s=(s*16807)%2147483647)/2147483647})();
 function build(){
   scene.remove(G);G.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material?.map)o.material.map.dispose()});
   G=new THREE.Group();scene.add(G);OBS=[];
-  if(xrMode==='ar'){G.scale.setScalar(AR_S);G.position.copy(arPos);G.rotation.y=arRot}
+  if(xrMode==='ar'){G.scale.setScalar(arS);G.position.copy(arPos);G.rotation.y=arRot}
   const H=Math.max(P.ch,P.bh+3.2);
   const pts=OUT.map(([x,y])=>pm(x,y));
   // floor
@@ -302,20 +302,28 @@ const ctl=[0,1].map(i=>{const c=R.xr.getController(i);rig.add(c);c.userData={};
   c.addEventListener('disconnected',()=>{c.userData={}});
   c.addEventListener('selectstart',()=>{c.userData.pinch=true;c.userData.start=c.position.clone();c.userData.prev=c.position.clone();c.userData.t=performance.now();both()});
   c.addEventListener('selectend',()=>{c.userData.pinch=false});return c});
-function both(){const[a,b]=ctl.map(c=>c.userData);if(a.pinch&&b.pinch&&Math.abs(a.t-b.t)<350&&performance.now()-lastBoth>800){lastBoth=performance.now();a.pinch=b.pinch=false;
-  if(xrMode==='ar'){arPos.set(0,0.75,-0.7);arRot=0;G.position.copy(arPos);G.rotation.y=0}else{xrv=(xrv+1)%WALKV.length;VIEWS[WALKV[xrv]][1]();placeRig()}}}
+function both(){if(xrMode==='ar')return;const[a,b]=ctl.map(c=>c.userData);if(a.pinch&&b.pinch&&Math.abs(a.t-b.t)<350&&performance.now()-lastBoth>800){lastBoth=performance.now();a.pinch=b.pinch=false;
+  xrv=(xrv+1)%WALKV.length;VIEWS[WALKV[xrv]][1]();placeRig()}}
+// Tisch-Modell: beide Hände pinchen und auseinander/zusammen = skalieren um den Punkt zwischen den Händen; kurz antippen = zurücksetzen
+function arScale(){const[a,b]=ctl;const on=xrMode==='ar'&&a.userData.pinch&&b.userData.pinch;
+  if(!on){if(two){if(!two.moved&&performance.now()-two.t<500){arS=AR_S0;arPos.set(0,0.75,-0.7);arRot=0;G.scale.setScalar(arS);G.position.copy(arPos);G.rotation.y=0}two=null}return false}
+  const d=Math.max(0.02,a.position.distanceTo(b.position));
+  if(!two)two={d,s:arS,t:performance.now(),moved:false};
+  else{if(!two.moved&&Math.abs(d/two.d-1)>0.08){two.moved=true;two.d=d;two.s=arS}
+    if(two.moved){const n=Math.min(0.25,Math.max(0.005,two.s*d/two.d));rig.updateMatrixWorld();const mid=a.position.clone().add(b.position).multiplyScalar(0.5).applyMatrix4(rig.matrixWorld);arPos.sub(mid).multiplyScalar(n/arS).add(mid);arS=n;G.scale.setScalar(arS);G.position.copy(arPos)}}
+  a.userData.prev.copy(a.position);b.userData.prev.copy(b.position);return true}
 function placeRig(){rig.position.set(walk.p.x,walk.floor,walk.p.z);rig.rotation.set(0,walk.yaw,0)}
-function turnRig(w){const h=new THREE.Vector3();R.xr.getCamera().getWorldPosition(h);rig.position.sub(h).applyAxisAngle(UP,w).add(h);rig.rotation.y+=w}
+function turnRig(w){const h=new THREE.Vector3();cam.getWorldPosition(h);rig.position.sub(h).applyAxisAngle(UP,w).add(h);rig.rotation.y+=w}
 const ramp=(d,max)=>Math.min(1,Math.max(0,(d-0.02)/0.13))*max;
 function xrTick(dt){
-  for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const left=u.hand!=='right';
+  if(!arScale())for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const left=u.hand!=='right';
     if(xrMode==='vr'){const d=c.position.clone().sub(u.start);
       if(left){const L=d.length(),sp=ramp(L,4);if(sp>0){d.normalize().multiplyScalar(sp*dt).applyQuaternion(rig.quaternion);rig.position.add(d);if(rig.position.y<-1)rig.position.y=-1}}
       else{const ax=Math.abs(d.x),w=ramp(ax,1.6);if(w>0)turnRig(-Math.sign(d.x)*w*dt)}}
     else{const d=c.position.clone().sub(u.prev);u.prev.copy(c.position);
       if(left){arPos.add(d.applyQuaternion(rig.quaternion));G.position.copy(arPos)}else{arRot+=d.x*5;G.rotation.y=arRot}}}
   const s=R.xr.getSession();if(s&&xrMode==='vr')for(const src of s.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<4)continue;const x=gp.axes[2],y=gp.axes[3];
-    if(src.handedness==='left'&&Math.hypot(x,y)>0.15){const hq=new THREE.Quaternion();R.xr.getCamera().getWorldQuaternion(hq);const e=new THREE.Euler().setFromQuaternion(hq,'YXZ');rig.position.add(new THREE.Vector3(x,0,y).applyAxisAngle(UP,e.y).multiplyScalar(3*dt))}
+    if(src.handedness==='left'&&Math.hypot(x,y)>0.15){const hq=new THREE.Quaternion();cam.getWorldQuaternion(hq);const e=new THREE.Euler().setFromQuaternion(hq,'YXZ');rig.position.add(new THREE.Vector3(x,0,y).applyAxisAngle(UP,e.y).multiplyScalar(3*dt))}
     if(src.handedness==='right'&&Math.abs(x)>0.3)turnRig(-x*1.8*dt)}
 }
 async function startXR(kind){let s;
@@ -323,7 +331,7 @@ async function startXR(kind){let s;
     xrMode=kind;R.xr.setReferenceSpaceType('local-floor');await R.xr.setSession(s);
     if(kind==='ar'){scene.background=null;scene.fog=null;R.setClearColor(0x000000,0);hemi.intensity=1.6;rig.position.set(0,0,0);rig.rotation.set(0,0,0);build()}
     else{if(mode==='orbit'){xrv=0;VIEWS[WALKV[0]][1]()}placeRig()}
-    s.addEventListener('end',()=>{const wasAR=xrMode==='ar';xrMode=null;rig.position.set(0,0,0);rig.rotation.set(0,0,0);scene.background=BG;scene.fog=FOG;hemi.intensity=0.75;if(wasAR)build()});
+    s.addEventListener('end',()=>{const wasAR=xrMode==='ar';xrMode=null;two=null;rig.position.set(0,0,0);rig.rotation.set(0,0,0);scene.background=BG;scene.fog=FOG;hemi.intensity=0.75;if(wasAR)build()});
   }catch(e){xrMode=null;try{s?.end()}catch(_){}$('xrmsg').textContent='XR-Start fehlgeschlagen: '+e.message}
 }
 (async()=>{const m=$('xrmsg');if(!navigator.xr){m.textContent='Kein WebXR in diesem Browser oder Fenster. Auf der Aura die GitHub-Pages-Adresse direkt in Chrome öffnen.';return}
@@ -333,7 +341,7 @@ $('xrvr').onclick=()=>startXR('vr');$('xrar').onclick=()=>startXR('ar');
 
 let last=performance.now();
 function tick(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
-  if(R.xr.isPresenting){xrTick(dt);if(xrMode==='vr'){R.xr.getCamera().getWorldPosition(tmpV);for(const o of G.children)if(o.isSprite)o.visible=o.position.distanceTo(tmpV)>7}R.render(scene,cam);return}
+  if(R.xr.isPresenting){xrTick(dt);if(xrMode==='vr'){cam.getWorldPosition(tmpV);for(const o of G.children)if(o.isSprite)o.visible=o.position.distanceTo(tmpV)>7}R.render(scene,cam);return}
   if(mode==='walk'){const sp=(keys.ShiftLeft||keys.ShiftRight?7:3.2)*dt;let f=0,s=0;if(keys.KeyW||keys.ArrowUp)f++;if(keys.KeyS||keys.ArrowDown)f--;if(keys.KeyD||keys.ArrowRight)s++;if(keys.KeyA||keys.ArrowLeft)s--;
     if(f||s){const sy=Math.sin(walk.yaw),cy=Math.cos(walk.yaw);walk.p.x+=(-sy*f+cy*s)*sp;walk.p.z+=(-cy*f-sy*s)*sp}}
   applyCam();for(const o of G.children)if(o.isSprite)o.visible=o.position.distanceTo(cam.position)>7;R.render(scene,cam)}
