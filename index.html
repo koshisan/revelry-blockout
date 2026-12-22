@@ -73,6 +73,7 @@ label.t input{width:16px;height:16px;accent-color:var(--acc)}
   <div class="views"><button id="xrvr" disabled>VR 1:1</button><button id="xrar" disabled>Tisch-Modell 1:50</button></div>
   <p class="note" id="xrmsg">Prüfe WebXR …</p>
   <p class="note"><b>VR:</b> links pinchen und Hand bewegen = gehen und fliegen (alle 3 Achsen), rechts pinchen und Hand seitlich = drehen, beide gleichzeitig kurz = nächste Ansicht. <b>Tisch:</b> links pinchen und ziehen = verschieben, rechts seitlich = drehen, beide pinchen und Hände auseinander/zusammen = größer/kleiner (1:200 bis 1:4), beide kurz antippen = zurücksetzen. Gamepad: Sticks.</p>
+  <p class="note">Weitere Ansichten: <a href="hall/" style="color:var(--acc)">Main Hall im Lobby-Stil</a> · <a href="lobby/" style="color:var(--acc)">Lobby</a></p>
   <p class="note">Graue Volumen, keine Assets. Avatar-Augenhöhe 1,55 m, sitzend 1,2 m.</p>
 </div>
 <div id="hint"></div>
@@ -80,7 +81,7 @@ label.t input{width:16px;height:16px;accent-color:var(--acc)}
 <script>
 {
 const $=id=>document.getElementById(id);
-const P0={k:1,sr:3.6,bh:4.5,bw:2.5,ch:9,avatars:true,curtains:false,ring:true,ceiling:false,labels:true,grid:false,ms:0.6,cs:57,cb:0.95,pod:0,sight:true,md:0};
+const P0={k:1,sr:3.6,bh:4.5,bw:2.5,ch:9,avatars:true,curtains:false,ring:true,ceiling:false,labels:true,grid:false,ms:0.6,cs:57,cb:0.95,pod:0,sight:true,md:0.6};
 let P=Object.assign({},P0,(window.claude?.hot?.data)||{});
 
 // ---------- plan geometry (px from guest-floor plan, centre 818/800) ----------

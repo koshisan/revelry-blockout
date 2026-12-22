@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Revelry main hall walkthrough</title>
+<style>
+/* Layout: full-bleed 3D canvas, slim control rail on the left, hint strip along the bottom. Same look as the lobby walkthrough. */
+:root{--bg:#0d0a1a;--panel:rgba(22,15,44,.82);--line:rgba(205,170,108,.35);--gold:#cdaa6c;--gold-hi:#ecd7a8;--violet:#8c6cf0;--fg:#efe9fb;--dim:#a99fc8;color-scheme:dark;
+--display:"Cormorant Garamond",Georgia,serif;--body:"Inter",system-ui,sans-serif}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none}
+.rail{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:calc(16px + env(safe-area-inset-top,0px));width:228px;max-height:calc(100% - 90px);overflow:auto;pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;backdrop-filter:blur(8px)}
+.rail h1{font:600 22px/1.1 var(--display);margin:0 0 2px;color:var(--gold-hi);letter-spacing:.02em}
+.rail p{margin:0 0 10px;font-size:12px;color:var(--dim)}
+.rail h2{font:600 10px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:500 12px var(--body);color:var(--fg);background:rgba(140,108,240,.16);border:1px solid rgba(140,108,240,.45);border-radius:6px;padding:7px 9px;cursor:pointer}
+button:hover{background:rgba(140,108,240,.32)}button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{background:var(--gold);color:#1a1230;border-color:var(--gold)}
+#hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--dim);padding:0 16px}
+#hint kbd{font:500 11px var(--body);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--gold-hi)}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg);z-index:5}
+#load b{font:600 28px var(--display);color:var(--gold-hi)}#bar{width:min(320px,70vw);height:3px;background:rgba(255,255,255,.12)}#bar i{display:block;height:100%;width:0;background:var(--gold)}
+#toast{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:calc(16px + env(safe-area-inset-top,0px));font-size:12px;color:var(--dim);max-width:260px;text-align:right}
+@media (max-width:640px){.rail{width:calc(100% - 32px);max-height:42%}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500&display=swap">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <section class="rail" aria-label="Controls">
+    <h1>Revelry main hall</h1><p>Concept in the lobby style, built on the blockout dimensions (moat variant). Sizes are assumed; lighting is real-time here and will be baked in VRChat. See also the <a href="../" style="color:var(--gold-hi)">grey blockout</a> and the <a href="../lobby/" style="color:var(--gold-hi)">lobby</a>.</p>
+    <h2>Go to</h2>
+    <div class="row" id="tp"></div>
+    <h2>Show</h2>
+    <div class="row">
+      <button id="bCrowd" aria-pressed="false">Crowd (55)</button>
+      <button id="bCurt" aria-pressed="false">Sofa curtains</button>
+      <button id="bCeil" aria-pressed="true">Ceiling</button>
+      <button id="bPot" aria-pressed="false">Potato mode</button>
+    </div>
+    <h2>Look</h2>
+    <div class="row"><button id="bBloom" aria-pressed="true">Glow</button><button id="bOver">Overview</button><button id="bFree">Free cam</button></div>
+    <h2>XR · XREAL Aura</h2>
+    <div class="row"><button id="xrvr" disabled>VR 1:1</button><button id="xrar" disabled>Table model 1:50</button><button id="bFast" aria-pressed="true">Fast light in XR</button></div>
+    <p id="xrmsg" style="margin:8px 0 0">Checking WebXR …</p>
+    <p style="margin:6px 0 0"><b>VR:</b> pinch left and move your hand = walk (straight up/down = fly), pinch right and move sideways = turn, pinch both briefly = next place. <b>Table:</b> pinch left and drag = move, right sideways = rotate, pinch both and pull apart/together = bigger/smaller (1:200 to 1:4), tap both briefly = reset. Gamepad: sticks.</p>
+  </section>
+  <div id="toast"></div>
+  <div id="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; drag to look &nbsp; double-click for mouse look &nbsp; stairs behind the sofas lead up to the staff ring</div>
+</div>
+<div id="load"><b>Revelry main hall</b><div id="bar"><i></i></div><span id="lt" style="font-size:12px;color:var(--dim)">Loading</span></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+window.addEventListener('error',e=>{const t=$('#lt');if(t)t.textContent='Error: '+(e.message||'load failed');});
+const canvas=$('#c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputEncoding=THREE.LinearEncoding;
+const scene=new THREE.Scene();const BG=new THREE.Color(0x07040f);scene.background=BG;
+const cam=new THREE.PerspectiveCamera(68,1,.05,220);
+const hemi=new THREE.HemisphereLight(0x4a3a90,0x0e0820,.42);scene.add(hemi);
+// W holds the whole hall, so the table mode can scale and move it as one.
+const W=new THREE.Group();scene.add(W);
+const decor=new THREE.Group(),crowd=new THREE.Group(),satCurtains=new THREE.Group(),ceiling=new THREE.Group();
+W.add(decor,crowd,satCurtains,ceiling);crowd.visible=false;satCurtains.visible=false;
+const pls=[],COL=[];
+
+// ---------- post: bloom + filmic tone map + gamma (same chain as the lobby) ----------
+const ToneGamma={uniforms:{tDiffuse:{value:null},exposure:{value:.66}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform sampler2D tDiffuse;uniform float exposure;varying vec2 vUv;vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 m=aces(c.rgb*exposure);gl_FragColor=vec4(pow(m,vec3(1./2.2)),1.);}'};
+let composer,bloom;
+function buildComposer(){
+  const size=renderer.getSize(new THREE.Vector2());
+  const rt=new THREE.WebGLRenderTarget(size.x*renderer.getPixelRatio(),size.y*renderer.getPixelRatio(),{type:THREE.HalfFloatType,format:THREE.RGBAFormat,encoding:THREE.LinearEncoding});
+  composer=new THREE.EffectComposer(renderer,rt);
+  composer.addPass(new THREE.RenderPass(scene,cam));
+  bloom=new THREE.UnrealBloomPass(new THREE.Vector2(size.x,size.y),.4,.7,.9);composer.addPass(bloom);
+  composer.addPass(new THREE.ShaderPass(ToneGamma));
+}
+function resize(){if(renderer.xr.isPresenting)return;const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(composer)composer.setSize(w,h);}
+addEventListener('resize',resize);
+
+// ---------- materials: values and textures taken from the lobby model ----------
+const mgr=new THREE.LoadingManager();const TL=new THREE.TextureLoader(mgr);
+mgr.onProgress=(u,a,b)=>{$('#bar i').style.width=(a/b*80).toFixed(0)+'%';};
+function tex(name,srgb,ru,rv){const t=TL.load('tex/'+name);t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb)t.encoding=THREE.sRGBEncoding;t.repeat.set(ru||1,rv||ru||1);t.anisotropy=4;return t;}
+const c3=(r,g,b)=>new THREE.Color(r,g,b);
+const S=o=>new THREE.MeshStandardMaterial(Object.assign({side:THREE.DoubleSide},o));
+const glow=(col,em,k)=>S({color:col,emissive:em,emissiveIntensity:k,roughness:.5});
+const TILE=1.5;  // metres per repeat of the paver texture
+const M={
+  paver:S({map:tex('T_Floor_Paver.jpg',1,1/TILE),normalMap:tex('N_Floor_Paver.jpg',0,1/TILE),roughness:.55,metalness:.02}),
+  moat:S({map:tex('T_Floor_Paver.jpg',1,1/TILE),normalMap:tex('N_Floor_Paver.jpg',0,1/TILE),roughness:.5,metalness:.02,color:c3(.55,.5,.7)}),
+  inlayMain:S({map:tex('T_Floor_Spawn.jpg',1),normalMap:tex('N_Floor_Spawn.jpg'),emissiveMap:tex('T_Floor_Spawn_Emit.jpg',1),emissive:c3(.5,.5,.5),emissiveIntensity:.72,roughness:.5,metalness:.02}),
+  inlaySat:S({map:tex('T_Floor_Lobby.jpg',1),normalMap:tex('N_Floor_Lobby.jpg'),emissiveMap:tex('T_Floor_Lobby_Emit.jpg',1),emissive:c3(.5,.5,.5),emissiveIntensity:.72,roughness:.5,metalness:.02}),
+  wall:S({map:tex('T_Wall_Panel.jpg',1),normalMap:tex('N_Wall_Panel.jpg'),roughness:.55,metalness:.1}),
+  velvet:S({color:c3(.07,.03,.13),normalMap:tex('N_Velvet.jpg',0,2),roughness:.85,metalness:0}),
+  velvetCream:S({color:c3(.5,.37,.2),normalMap:tex('N_Velvet.jpg',0,2),roughness:.85,metalness:0}),
+  curtain:S({color:c3(.16,.035,.2),normalMap:tex('N_Velvet.jpg',0,6,3),roughness:.9,metalness:0}),
+  veil:S({color:c3(.16,.05,.3),transparent:true,opacity:.82,roughness:.9,depthWrite:false}),
+  gold:S({color:c3(.62,.45,.2),normalMap:tex('N_Gold.jpg',0,2),roughness:.3,metalness:.85}),
+  dark:S({color:c3(.03,.02,.04),normalMap:tex('N_DarkMetal.jpg',0,2),roughness:.45,metalness:.7}),
+  bronze:S({color:c3(.05,.035,.07),roughness:.6,metalness:.3}),
+  stone:S({map:tex('T_Stone.jpg',1,1.5),normalMap:tex('N_Stone.jpg',0,1.5),roughness:.85,metalness:0}),
+  glass:S({color:c3(.08,.06,.14),transparent:true,opacity:.28,roughness:.05,depthWrite:false}),
+  poster:S({map:tex('T_Poster_Placeholder.jpg',1),emissiveMap:tex('T_Poster_Placeholder.jpg',1),emissive:c3(.35,.35,.35),emissiveIntensity:.3,roughness:.6}),
+  amber:glow(c3(1,.55,.15),c3(1,.5,.12),1.9),
+  violet:glow(c3(.4,.15,1),c3(.4,.15,1),1.8),
+  cream:glow(c3(1,.9,.7),c3(1,.88,.62),.9),
+  skin:S({color:c3(.5,.42,.62),roughness:.8}),
+  // names used by the props taken from the lobby model
+  M_Logo_Front:S({color:c3(1,.96,.9),emissive:c3(.8,.74,.66),emissiveIntensity:.66,roughness:.3,metalness:.15}),
+  M_Bloom:S({map:tex('T_Bloom_Palette.jpg',1),normalMap:tex('N_Bloom.jpg'),roughness:.9,metalness:0}),
+  M_Flora:S({map:tex('T_Flora.png',1),alphaTest:.5,roughness:.75}),
+  M_Butterfly:S({map:tex('T_Bfly.png',1),emissiveMap:tex('T_Bfly.png',1),emissive:c3(1,1,1),emissiveIntensity:.9,alphaTest:.5,roughness:.3}),
+  M_Soil:S({color:c3(.02,.01,.02),roughness:1}),
+};
+M.M_Logo_Side=M.gold;M.M_Gold=M.gold;M.M_GlowCream=M.cream;M.M_Stone=M.stone;
+[M.M_Bloom.map,M.M_Flora.map,M.M_Butterfly.map,M.M_Butterfly.emissiveMap].forEach(t=>{t.flipY=false;}); // glTF UV convention
+
+// ---------- dimensions (from the blockout: plan px, centre 818/800, moat variant) ----------
+const MPX=.035,pm=(x,y)=>[(x-818)*MPX,(y-800)*MPX];
+const OUT=[[930,440,'c'],[700,440,'w'],[640,392,'w'],[560,378,'w'],[470,380,'w'],[400,400,'w'],[345,440,'w'],[315,500,'w'],[303,590,'w'],[310,680,'w'],[335,730,'w'],[370,770,'o'],[370,860,'w'],[330,890,'w'],[300,950,'w'],[292,1030,'w'],[300,1110,'w'],[330,1170,'w'],[390,1215,'w'],[470,1235,'w'],[560,1235,'w'],[640,1210,'w'],[700,1145,'w'],[745,1145,'o'],[890,1145,'w'],[935,1145,'w'],[990,1200,'w'],[1060,1228,'w'],[1140,1235,'w'],[1220,1225,'w'],[1290,1185,'w'],[1330,1120,'w'],[1345,1020,'w'],[1340,940,'w'],[1310,890,'w'],[1268,860,'o'],[1268,770,'w'],[1300,740,'w'],[1325,680,'w'],[1335,590,'w'],[1325,500,'w'],[1300,440,'w'],[1250,400,'w'],[1180,380,'w'],[1100,378,'w'],[1020,390,'w'],[960,410,'w']];
+const SATP=[['S1',500,577,0xc86fa0],['S2',1135,577,0xd0566e],['S3',500,1025,0xb98ad6],['S4',1135,1025,0x6f86c8]];
+const H=9,B=4.5,BW=2.5,IW=1.0,MS=.6,MD=.6,MAIN_R=4,MRO=6.4,SR=3.6,STAGE_R=2.2,POD=.3,PLAT_R=4.7,SSTAGE=.5,RAIL_Y=4.0,DOOR=3.2,CURT=4.5,BD=6;
+const STEP_H=.18,STEPS=25,ST_W=1.0,ST_C=.65,ST_DA=.28/6.25;
+const pts=OUT.map(([x,y])=>pm(x,y)),N=pts.length;
+const [mx,mz]=pm(818,797);
+function inPoly(x,z,p){let ins=false;for(let i=0,j=p.length-1;i<p.length;j=i++){const[xi,zi]=p[i],[xj,zj]=p[j];if(((zi>z)!=(zj>z))&&(x<(xj-xi)*(z-zi)/(zj-zi)+xi))ins=!ins;}return ins;}
+const wrap=a=>{while(a>Math.PI)a-=2*Math.PI;while(a<-Math.PI)a+=2*Math.PI;return a;};
+// inward normal of every wall segment
+const nrm=pts.map((p,i)=>{const q=pts[(i+1)%N],dx=q[0]-p[0],dz=q[1]-p[1],L=Math.hypot(dx,dz)||1;let nx=-dz/L,nz=dx/L;if(!inPoly((p[0]+q[0])/2+nx*.6,(p[1]+q[1])/2+nz*.6,pts)){nx=-nx;nz=-nz;}return[nx,nz];});
+// satellites, each with a curved stair behind its sofa that ends on the staff ring at a wall corner
+const sats=SATP.map(([name,x,y,col])=>{const[sx,sz]=pm(x,y),a0=Math.atan2(mz-sz,mx-sx),back=a0+Math.PI,dir=(sx<mx)===(sz<mz)?1:-1;
+  let top=0,best=9;pts.forEach((p,i)=>{if(Math.hypot(p[0]-sx,p[1]-sz)>9)return;const d=Math.abs(wrap(Math.atan2(p[1]-sz,p[0]-sx)-(back+dir*.56)));if(d<best){best=d;top=i;}});
+  const t1=Math.atan2(pts[top][1]-sz,pts[top][0]-sx),t0=t1-dir*STEPS*ST_DA;
+  return{name,sx,sz,col,a0,dir,t0,t1};});
+const stairT=(s,x,z)=>wrap(Math.atan2(z-s.sz,x-s.sx)-s.t0)*s.dir/(STEPS*ST_DA);
+// distance from a satellite centre to the wall in direction a; the stair runs ST_C inside that wall
+function wallR(s,a){const cx=Math.cos(a),cz=Math.sin(a);let best=9;for(let i=0;i<N;i++){const p=pts[i],q=pts[(i+1)%N],ex=q[0]-p[0],ez=q[1]-p[1],den=cx*ez-cz*ex;if(Math.abs(den)<1e-9)continue;const t=((p[0]-s.sx)*ez-(p[1]-s.sz)*ex)/den,u=((p[0]-s.sx)*cz-(p[1]-s.sz)*cx)/den;if(t>0&&u>=0&&u<=1&&t<best)best=t;}return best;}
+// ring segments above the upper half of a stair get a stairwell: only the inner strip of the slab stays
+const open=pts.map((p,i)=>{const q=pts[(i+1)%N],cx=(p[0]+q[0])/2,cz=(p[1]+q[1])/2;return sats.some(s=>{if(Math.hypot(cx-s.sx,cz-s.sz)>9)return false;const t=stairT(s,cx,cz);return t>.4&&t<1;});});
+const curtainZ=pts[0][1],bx1=Math.min(pts[0][0],pts[1][0]),bx2=Math.max(pts[0][0],pts[1][0]),bxm=(bx1+bx2)/2;
+const rw=[[700,450],[935,450],[875,520],[880,600],[910,680],[726,680],[756,600],[760,520]].map(([x,y])=>pm(x,y));
+const e1=pm(745,1145),e2=pm(890,1145);
+
+// ---------- floor height and collision ----------
+function wallDist(x,z){let dm=1e9,im=0;for(let i=0;i<N;i++){const p=pts[i],q=pts[(i+1)%N],dx=q[0]-p[0],dz=q[1]-p[1];let t=((x-p[0])*dx+(z-p[1])*dz)/(dx*dx+dz*dz);t=Math.max(0,Math.min(1,t));const d=Math.hypot(x-p[0]-dx*t,z-p[1]-dz*t);if(d<dm){dm=d;im=i;}}return[dm,im];}
+function ground(x,z){
+  const dm=Math.hypot(x-mx,z-mz);
+  if(dm<MAIN_R||inPoly(x,z,rw))return MS;
+  if(dm<MRO){if(Math.abs(x-mx)<1.1&&z>mz)return -MD*Math.max(0,Math.min(1,(mz+MRO-.1-z)/1.0));return -MD;}
+  for(const s of sats){const d=Math.hypot(x-s.sx,z-s.sz);if(d<STAGE_R)return POD+SSTAGE;if(d<PLAT_R)return POD;if(d<PLAT_R+.35)return POD/2;}
+  if(z<curtainZ&&x>bx1&&x<bx2)return 1;
+  return 0;
+}
+// y is the height the walker is at now: it decides whether they are on a stair, on the ring, or below both
+function floorY(x,z,y){
+  for(const s of sats){const d=Math.hypot(x-s.sx,z-s.sz);if(d>4.9&&d<9){const t=stairT(s,x,z);if(t>=0&&t<=1&&d>wallR(s,Math.atan2(z-s.sz,x-s.sx))-ST_W-.3){const h=Math.min(STEPS,Math.ceil(t*STEPS))*STEP_H;if(Math.abs(y-h)<.75)return h;}}}
+  if(y>3.4){
+    if(z<curtainZ&&z>curtainZ-BD&&x>bx1&&x<bx2)return B;
+    if(inPoly(x,z,pts)){const[d,i]=wallDist(x,z);if(d<BW&&!(open[i]&&d<BW-IW))return B;}
+  }
+  return ground(x,z);
+}
+const ray=new THREE.Raycaster();ray.near=0;const RAD=.3;
+function blocked(x,z,dx,dz,y){
+  const d=Math.hypot(dx,dz);if(d<1e-6)return false;const dir=new THREE.Vector3(dx/d,0,dz/d),side=new THREE.Vector3(-dir.z,0,dir.x);
+  const targets=COL.filter(m=>m.visible&&m.parent.visible);
+  for(const h of [.3,.9,1.5])for(const s of [-.7,0,.7]){ray.set(new THREE.Vector3(x+side.x*RAD*s,y+h,z+side.z*RAD*s),dir);ray.far=RAD+d;if(ray.intersectObjects(targets,false).length)return true;}
+  return false;
+}
+
+// ---------- geometry helpers ----------
+const add=(geo,mat,x=0,y=0,z=0,ry=0,grp=W)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);m.rotation.y=ry;grp.add(m);return m;};
+const col=m=>{COL.push(m);return m;};
+function seg(x1,z1,x2,z2,h,y0,mat,t=.3,grp=W){const dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz);return add(new THREE.BoxGeometry(L+t,h,t),mat,(x1+x2)/2,y0+h/2,(z1+z2)/2,-Math.atan2(dz,dx),grp);}
+function off(i,o){const p=pts[i],q=pts[(i+1)%N],n=nrm[i];return[p[0]+n[0]*o,p[1]+n[1]*o,q[0]+n[0]*o,q[1]+n[1]*o];}
+// vertical quad between two floor points, textured with the wall panel (u in metres, v as given)
+function quad(p,q,y0,y1,v0,v1,mat,uw=4.5,grp=W){const dx=q[0]-p[0],dz=q[1]-p[1],L=Math.hypot(dx,dz),g=new THREE.PlaneGeometry(L,y1-y0),uv=g.attributes.uv;
+  for(let i=0;i<4;i++)uv.setXY(i,uv.getX(i)*L/uw,v0+uv.getY(i)*(v1-v0));return add(g,mat,(p[0]+q[0])/2,(y0+y1)/2,(p[1]+q[1])/2,-Math.atan2(dz,dx),grp);}
+function arc(cx,cz,ri,ro,a1,a2,h,y0,mat,grp=W){const s=new THREE.Shape();s.absarc(0,0,ro,-a2,-a1,false);s.absarc(0,0,ri,-a1,-a2,true);const g=new THREE.ExtrudeGeometry(s,{depth:h,bevelEnabled:false,curveSegments:40});g.rotateX(-Math.PI/2);return add(g,mat,cx,y0,cz,0,grp);}
+function disc(r,mat,x,y,z,metres){const g=new THREE.CircleGeometry(r,72);g.rotateX(-Math.PI/2);if(metres){const uv=g.attributes.uv,p=g.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i)+x,p.getZ(i)+z);}return add(g,mat,x,y,z);}
+function torus(r,t,mat,x,y,z,grp=W){const m=add(new THREE.TorusGeometry(r,t,8,96),mat,x,y,z,0,grp);m.rotation.x=Math.PI/2;return m;}
+function sofa(cx,cz,r,a1,a2,mat,y0,top=.95){
+  col(arc(cx,cz,r,r+.9,a1,a2,.45,y0,mat));col(arc(cx,cz,r+.65,r+.9,a1,a2,top-.45,y0+.45,mat));
+  arc(cx,cz,r+.62,r+.93,a1,a2,.04,y0+top,M.gold);arc(cx,cz,r-.02,r+.02,a1,a2,.05,y0+.01,M.amber);
+}
+function light(color,k,dist,x,y,z){const p=new THREE.PointLight(color,k,dist,1.6);p.position.set(x,y,z);p.userData.d=dist;W.add(p);pls.push(p);return p;}
+
+// ---------- build ----------
+function build(){
+  // floor with the moat cut out
+  const sh=new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z)));const hole=new THREE.Path();hole.absarc(mx,-mz,MRO,0,Math.PI*2,true);sh.holes.push(hole);
+  const fg=new THREE.ShapeGeometry(sh,64);fg.rotateX(-Math.PI/2);add(fg,M.paver);
+  const cg=new THREE.ShapeGeometry(new THREE.Shape(pts.map(([x,z])=>new THREE.Vector2(x,-z))));cg.rotateX(-Math.PI/2);add(cg,M.bronze,0,H,0,0,ceiling);
+
+  // walls: panelled up to the ring, plain panel above, gold crown; doors and the main curtain as in the plan
+  pts.forEach((p,i)=>{const q=pts[(i+1)%N],t=OUT[i][2];
+    if(t==='w')col(quad(p,q,0,B,0,1,M.wall));
+    else if(t==='o'){quad(p,q,DOOR,B,.72,1,M.wall);seg(p[0],p[1],q[0],q[1],.12,DOOR,M.gold,.34);}
+    else{col(quad(p,q,0,CURT,0,1,M.curtain,1));seg(p[0],p[1],q[0],q[1],.14,CURT,M.gold,.3);}
+    col(quad(p,q,B,H,.4,1,M.wall,7.5));
+    const o=off(i,.05);seg(o[0],o[1],o[2],o[3],.1,H-.5,M.gold,.1);seg(o[0],o[1],o[2],o[3],.05,H-.62,M.violet,.08);
+  });
+
+  // main stage in the moat, runway to the curtain
+  add(new THREE.CylinderGeometry(MAIN_R,MAIN_R,MS+MD,72,1,true),M.dark,mx,(MS-MD)/2,mz);
+  disc(MAIN_R,M.inlayMain,mx,MS+.002,mz);torus(MAIN_R,.05,M.gold,mx,MS+.02,mz);torus(MAIN_R+.03,.03,M.amber,mx,-MD+.04,mz);
+  const ring=new THREE.RingGeometry(MAIN_R,MRO,72);ring.rotateX(-Math.PI/2);{const uv=ring.attributes.uv,pos=ring.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,pos.getX(i),pos.getZ(i));}add(ring,M.moat,mx,-MD,mz);
+  add(new THREE.CylinderGeometry(MRO,MRO,MD,72,1,true),M.stone,mx,-MD/2,mz);torus(MRO,.05,M.gold,mx,.012,mz);torus(MRO-.04,.025,M.violet,mx,-MD+.03,mz);
+  for(let i=1;i<4;i++){const top=-i*MD/4;add(new THREE.BoxGeometry(2.2,top+MD,.32),M.stone,mx,-MD+(top+MD)/2,mz+MRO-.16-(i-1)*.32);}
+  const rs=new THREE.Shape(rw.map(([x,z])=>new THREE.Vector2(x,-z))),rg=new THREE.ExtrudeGeometry(rs,{depth:MS+MD,bevelEnabled:false});rg.rotateX(-Math.PI/2);add(rg,M.dark,0,-MD,0);
+  const rt=new THREE.ShapeGeometry(rs);rt.rotateX(-Math.PI/2);add(rt,M.paver,0,MS+.003,0);
+  // cream sofas in the moat, both sides
+  const ch=57*Math.PI/180;sofa(mx,mz,MAIN_R+1.4,Math.PI-ch,Math.PI+ch,M.velvetCream,-MD);sofa(mx,mz,MAIN_R+1.4,-ch,ch,M.velvetCream,-MD);
+
+  // satellites: raised platform with the dance floor in the middle, sofa around it, curtain rail above
+  sats.forEach(s=>{const{sx,sz,a0}=s,op=1.05;
+    add(new THREE.CylinderGeometry(PLAT_R,PLAT_R,POD,72,1,true),M.dark,sx,POD/2,sz);disc(PLAT_R,M.inlaySat,sx,POD+.002,sz);
+    arc(sx,sz,PLAT_R,PLAT_R+.35,.001,Math.PI*2-.001,POD/2,0,M.stone);torus(PLAT_R+.36,.025,M.violet,sx,.03,sz);torus(PLAT_R,.04,M.gold,sx,POD+.01,sz);
+    add(new THREE.CylinderGeometry(STAGE_R,STAGE_R,SSTAGE,64,1,true),M.dark,sx,POD+SSTAGE/2,sz);disc(STAGE_R,M.paver,sx,POD+SSTAGE+.002,sz,true);
+    torus(STAGE_R,.04,M.gold,sx,POD+SSTAGE+.02,sz);torus(STAGE_R+.03,.03,M.amber,sx,POD+.04,sz);
+    sofa(sx,sz,SR,a0+op,a0+2*Math.PI-op,M.velvet,POD);
+    torus(SR+1.1,.06,M.gold,sx,RAIL_Y,sz);
+    col(add(new THREE.CylinderGeometry(SR+1.1,SR+1.1,RAIL_Y-POD,64,1,true),M.veil,sx,(RAIL_Y+POD)/2,sz,0,satCurtains));
+    light(s.col,1.6,14,sx,3.3,sz);
+    // stair: closed steps with a gold nosing, a glass balustrade on the hall side
+    for(let j=0;j<STEPS;j++){const a=s.t0+s.dir*(j+.5)*ST_DA,r=wallR(s,a)-ST_C,x=sx+Math.cos(a)*r,z=sz+Math.sin(a)*r,y=(j+1)*STEP_H;
+      add(new THREE.BoxGeometry(ST_W,STEP_H,.36),M.dark,x,y-STEP_H/2,z,-a);
+      add(new THREE.BoxGeometry(ST_W,.025,.06),M.gold,x-Math.sin(a)*s.dir*-.15,y+.012,z+Math.cos(a)*s.dir*-.15,-a);
+      if(j%4===1)add(new THREE.BoxGeometry(ST_W-.1,.02,.03),M.amber,x-Math.sin(a)*s.dir*-.17,y-.05,z+Math.cos(a)*s.dir*-.17,-a);
+      add(new THREE.BoxGeometry(.03,.95,.36),M.glass,sx+Math.cos(a)*(r-ST_W/2),y+.47,sz+Math.sin(a)*(r-ST_W/2),-a);}
+  });
+
+  // backstage behind the curtain (+1 m), DJ booth above it
+  add(new THREE.BoxGeometry(bx2-bx1,1,BD),M.dark,bxm,.5,curtainZ-BD/2);
+  [[bx1,curtainZ,bx1,curtainZ-BD],[bx2,curtainZ,bx2,curtainZ-BD],[bx1,curtainZ-BD,bx2,curtainZ-BD]].forEach(a=>{col(quad([a[0],a[1]],[a[2],a[3]],0,B,0,1,M.wall));col(quad([a[0],a[1]],[a[2],a[3]],B,H,.4,1,M.wall,7.5));});
+  add(new THREE.BoxGeometry(bx2-bx1,.3,BD),M.dark,bxm,B-.15,curtainZ-BD/2);add(new THREE.BoxGeometry(3.2,1.05,.9),M.dark,bxm,B+.52,curtainZ-1.2);
+  add(new THREE.BoxGeometry(3.0,.04,.7),M.violet,bxm,B+1.06,curtainZ-1.2);
+  col(seg(bx1,curtainZ,bx2,curtainZ,1.1,B,M.glass,.06));seg(bx1,curtainZ,bx2,curtainZ,.05,B+1.1,M.gold,.08);
+  light(0x7a4dff,.7,9,bxm,B+2.6,curtainZ-2.5);
+
+  // staff ring: slab along every wall, glass railing, amber line under the edge
+  for(let i=0;i<N;i++){const full=!open[i],w=full?BW:IW,o=off(i,BW-w/2),e=off(i,BW);
+    seg(o[0],o[1],o[2],o[3],.3,B-.3,M.dark,w);
+    seg(e[0],e[1],e[2],e[3],.34,B-.32,M.gold,.05);seg(e[0],e[1],e[2],e[3],.04,B-.37,M.amber,.07);
+    col(seg(e[0],e[1],e[2],e[3],1.1,B,M.glass,.06));seg(e[0],e[1],e[2],e[3],.05,B+1.1,M.gold,.08);
+    if(!full){const s=off(i,BW-IW);col(seg(s[0],s[1],s[2],s[3],1.1,B,M.glass,.06));}
+    const a=nrm[(i-1+N)%N],b=nrm[i];let nx=a[0]+b[0],nz=a[1]+b[1];const l=Math.hypot(nx,nz)||1;nx/=l;nz/=l;
+    const small=open[i]&&open[(i-1+N)%N],cr=small?IW/2:BW/2,co=small?BW-IW/2:BW/2;
+    add(new THREE.CylinderGeometry(cr,cr,.3,24),M.dark,pts[i][0]+nx*co,B-.15,pts[i][1]+nz*co);
+  }
+  sats.forEach(s=>{const a=Math.atan2(s.sz-mz,s.sx-mx);light(0xffa848,1.1,11,s.sx+Math.cos(a)*5.4,3.4,s.sz+Math.sin(a)*5.4);});
+
+  // private rooms left and right (4 m high), guest entry corridor
+  [1,-1].forEach(sd=>{const v=(x,y)=>pm(sd>0?x:1636-x,y),h=4;
+    const fl=[v(135,705),v(370,930)],xs=[fl[0][0],fl[1][0]],zs=[fl[0][1],fl[1][1]];
+    add(new THREE.BoxGeometry(Math.abs(xs[1]-xs[0]),.05,Math.abs(zs[1]-zs[0])),M.paver,(xs[0]+xs[1])/2,-.03,(zs[0]+zs[1])/2);
+    const w=(a,b,c,d)=>col(quad(v(a,b),v(c,d),0,h,0,1,M.wall));
+    w(135,705,268,705);w(135,930,268,930);w(135,705,135,930);w(268,705,268,785);w(268,855,268,930);w(268,785,370,785);w(268,855,370,855);
+    [[160,243,712],[160,243,923]].forEach(([a,b,y])=>{const p=v(a,y),q=v(b,y);seg(p[0],p[1],q[0],q[1],2.6,0,M.curtain,.2);});
+    const c=v(200,818);light(0x7a4dff,.6,7,c[0],2.8,c[1]);
+  });
+  const eL=5;[[e1,[e1[0],e1[1]+eL]],[e2,[e2[0],e2[1]+eL]]].forEach(([a,b])=>col(quad(a,b,0,3.6,0,1,M.wall)));col(quad([e1[0],e1[1]+eL],[e2[0],e2[1]+eL],0,3.6,0,1,M.wall));
+  add(new THREE.BoxGeometry(e2[0]-e1[0],.05,eL),M.paver,(e1[0]+e2[0])/2,-.03,e1[1]+eL/2);add(new THREE.BoxGeometry(e2[0]-e1[0],.05,eL),M.bronze,(e1[0]+e2[0])/2,3.6,e1[1]+eL/2);
+  light(0xffe2b0,.6,9,(e1[0]+e2[0])/2,3,e1[1]+2);
+
+  // posters in gold frames
+  [[508,393],[1128,393],[500,1225],[1135,1225],[375,470],[1262,470],[340,1090],[1300,1080]].forEach(([x,y])=>{const[a,b]=pm(x,y),ang=Math.atan2(-b,-a),px=a+Math.cos(ang)*.45,pz=b+Math.sin(ang)*.45;
+    // where a stair runs along the wall, the poster moves up above the staff ring
+    const py=sats.some(s=>{const t=stairT(s,a,b);return Math.hypot(a-s.sx,b-s.sz)<9&&t>-.15&&t<1.1;})?6.5:2.5;
+    add(new THREE.BoxGeometry(.06,2.6,1.76),M.gold,px,py,pz,-ang);add(new THREE.PlaneGeometry(1.6,2.4),M.poster,px+Math.cos(ang)*.04,py,pz+Math.sin(ang)*.04,-ang+Math.PI/2);});
+
+  // light over the main stage: three gold rings with a cream glow, like a chandelier
+  [[3.4,7.6],[2.4,7.0],[1.4,6.4]].forEach(([r,y])=>{torus(r,.05,M.gold,mx,y,mz);torus(r-.07,.035,M.cream,mx,y-.03,mz);});
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;add(new THREE.CylinderGeometry(.012,.012,H-6.4,6),M.gold,mx+Math.cos(a)*1.4,(H+6.4)/2,mz+Math.sin(a)*1.4);}
+  light(0xffe2b0,1.3,20,mx,6.2,mz);light(0xffa848,.6,11,mx,1.2,mz+MRO+1.5);light(0xffa848,.5,11,mx-9,3,mz+7);light(0xffa848,.5,11,mx+9,3,mz+7);
+
+  // crowd dummies: 5 seated per satellite, 4 per moat sofa, the rest standing
+  const body=new THREE.CylinderGeometry(.2,.24,1.35,10),head=new THREE.SphereGeometry(.15,12,10);
+  const person=(x,y,z,sit)=>{const k=sit?.78:1;add(body,M.skin,x,y+.675*k,z,0,crowd).scale.y=k;add(head,M.skin,x,y+1.5*k,z,0,crowd);};
+  let seed=11;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;const occ=[];let n=0;
+  sats.forEach(s=>{for(let i=0;i<5;i++){const a=s.a0+1.3+i*.85,r=SR+.45;person(s.sx+Math.cos(a)*r,POD+.2,s.sz+Math.sin(a)*r,true);n++;}});
+  [Math.PI,0].forEach(c=>{for(let i=0;i<4;i++){const a=c-ch*.8+i*ch*1.6/3,r=MAIN_R+1.85;person(mx+Math.cos(a)*r,-MD+.2,mz+Math.sin(a)*r,true);n++;}});
+  for(let g=0;n<55&&g<5000;g++){const x=(rnd()-.5)*40,z=(rnd()-.5)*34;
+    if(!inPoly(x,z,pts)||ground(x,z)!==0||wallDist(x,z)[0]<1||(z<curtainZ+4&&Math.abs(x-mx)<5)||occ.some(o=>Math.hypot(o[0]-x,o[1]-z)<.9))continue;
+    if(sats.some(s=>{const d=Math.hypot(x-s.sx,z-s.sz);return d>5.2&&d<8;}))continue;
+    occ.push([x,z]);person(x,0,z,false);n++;}
+}
+
+// ---------- props from the lobby model: logo, wisteria, flowers, butterflies ----------
+function placeProps(g){
+  const P={};g.scene.children.forEach(o=>{P[o.name]=o;});
+  g.scene.traverse(o=>{if(o.isMesh)o.material=M[o.material.name]||M.gold;});
+  const centred=(o)=>{o.updateMatrixWorld(true);const b=new THREE.Box3().setFromObject(o),c=b.getCenter(new THREE.Vector3()),grp=new THREE.Group();o.position.sub(c);grp.add(o);grp.userData.size=b.getSize(new THREE.Vector3());return grp;};
+  // logo above the main curtain, facing the hall
+  const logo=centred(P.Logo_3D);logo.rotation.y=LOGO_ROT;logo.scale.setScalar(2.6);logo.position.set(bxm,6.75,curtainZ+.45);W.add(logo);
+  // wisteria hanging from the curtain rail of every satellite
+  const wi=centred(P.Wisteria_Spawn),wy=wi.userData.size.y;
+  sats.forEach(s=>{const c=wi.clone();c.scale.set(1.02,.56,1.02);c.position.set(s.sx,RAIL_Y+.1-wy*.56/2,s.sz);c.rotation.y=-s.a0+Math.PI/2;decor.add(c);});
+  // flower bed around the rim of the moat
+  const pl=centred(P.Planters_Spawn),fl=centred(P.Flowers_Spawn),k=(MRO+.75)/4.35;
+  pl.scale.set(k,1,k);pl.position.set(mx,pl.userData.size.y/2,mz);pl.rotation.y=Math.PI/2;W.add(pl);
+  fl.scale.set(k,1,k);fl.position.set(mx,fl.userData.size.y/2,mz);fl.rotation.y=Math.PI/2;decor.add(fl);
+  const pl2=pl.clone(),fl2=fl.clone();pl2.scale.x=-k;fl2.scale.x=-k;W.add(pl2);decor.add(fl2);
+  // butterflies above the main stage
+  const bf=centred(P.Butterflies_Spawn);bf.scale.setScalar(2.2);bf.position.set(mx,5.2,mz);decor.add(bf);
+}
+const LOGO_ROT=Math.atan2(4.182,1.454); // the logo sits on a curved wall in the lobby model; this turns it to face +z
+
+// ---------- walking ----------
+const player={x:0,z:0,y:0,yaw:0,pitch:0,eye:1.62};window.player=player;let camY=1.62;
+const lookYaw=(x,z,lx,lz)=>Math.atan2(-(lx-x),-(lz-z));
+const S1=sats[0],S3=sats[2],S4=sats[3];
+const spots={};
+(function(){
+  const ex=(e1[0]+e2[0])/2;spots['Guest entry']=[ex,e1[1]+2.5,lookYaw(ex,e1[1]+2.5,mx,mz),0];
+  spots['Before the moat']=[mx,mz+9,0,0];
+  {const a=Math.PI+.5,r=MAIN_R+1.85,x=mx+Math.cos(a)*r,z=mz+Math.sin(a)*r;spots['Moat sofa']=[x,z,lookYaw(x,z,mx,mz),-MD,1.2];}
+  {const a=S3.a0+Math.PI,x=S3.sx+Math.cos(a)*(SR+.4),z=S3.sz+Math.sin(a)*(SR+.4);spots['Sofa S3']=[x,z,lookYaw(x,z,mx,mz),POD,1.2];}
+  spots['Stage S1']=[S1.sx,S1.sz,lookYaw(S1.sx,S1.sz,mx,mz),POD+SSTAGE];
+  spots['Main stage']=[mx,mz,Math.PI,MS];
+  {const a=S1.t0-S1.dir*.22,r=wallR(S1,a)-ST_C,x=S1.sx+Math.cos(a)*r,z=S1.sz+Math.sin(a)*r,b=S1.t0+S1.dir*.5;spots['Stairs S1']=[x,z,lookYaw(x,z,S1.sx+Math.cos(b)*r,S1.sz+Math.sin(b)*r),0];}
+  {const i=32,q=pts[i+1],n=nrm[i],x=(pts[i][0]+q[0])/2+n[0]*1.3,z=(pts[i][1]+q[1])/2+n[1]*1.3;spots['Staff ring']=[x,z,lookYaw(x,z,S4.sx,S4.sz),B,1.62,-.4];}
+  spots['DJ booth']=[bxm,curtainZ-2.2,Math.PI,B,1.62,-.22];
+})();
+Object.keys(spots).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>go(k);$('#tp').appendChild(b);});
+let overview=false,free=false;const fc={x:0,y:3,z:0};
+function go(k){const s=spots[k];overview=false;player.x=s[0];player.z=s[1];player.yaw=s[2];player.y=floorY(s[0],s[1],s[3]);player.eye=s[4]||1.62;player.pitch=s[5]||0;camY=player.y+player.eye;}
+function walk(dx,dz){
+  const tryMove=(ax,az)=>{const nx=player.x+ax,nz=player.z+az,ny=floorY(nx,nz,player.y);if(ny-player.y>.45||blocked(player.x,player.z,ax,az,player.y))return;player.x=nx;player.z=nz;player.y=ny;player.eye=1.62;};
+  tryMove(dx,0);tryMove(0,dz);
+}
+function toast(t){$('#toast').textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>{$('#toast').textContent='';},4000);}
+function tog(id,fn){const b=$(id);b.onclick=()=>{const v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);fn(v);};}
+tog('#bCrowd',v=>{crowd.visible=v;});
+tog('#bCurt',v=>{satCurtains.visible=v;toast(v?'Sofa curtains S1–S4 closed.':'Sofa curtains open.');});
+tog('#bCeil',v=>{ceiling.visible=v;});
+tog('#bPot',v=>{decor.visible=!v;toast(v?'Potato mode: wisteria, flowers and butterflies hidden.':'Decoration on.');});
+tog('#bBloom',v=>{bloom.strength=v?.4:0;});
+const marker=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,1.5,12),new THREE.MeshBasicMaterial({color:0xe8c98a}));marker.visible=false;scene.add(marker);
+$('#bFree').onclick=()=>{free=!free;$('#bFree').setAttribute('aria-pressed',free);marker.visible=free;if(free){overview=false;fc.x=player.x+Math.sin(player.yaw)*2.2;fc.z=player.z+Math.cos(player.yaw)*2.2;fc.y=player.y+player.eye+1.2;player.pitch=-.3;toast('Free cam: WASD fly, Q/E down/up, Shift faster, drag to look. The gold figure is you.');}else player.pitch=0;};
+$('#bOver').onclick=()=>{overview=!overview;if(overview&&free){free=false;$('#bFree').setAttribute('aria-pressed','false');marker.visible=false;}if(overview){ceiling.visible=false;$('#bCeil').setAttribute('aria-pressed','false');}};
+
+// ---------- input ----------
+const keys={};let dragging=false,lx=0,ly=0,locked=false;
+addEventListener('keydown',e=>{keys[e.code]=1;});addEventListener('keyup',e=>{keys[e.code]=0;});
+canvas.addEventListener('mousedown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;});addEventListener('mouseup',()=>{dragging=false;});
+addEventListener('mousemove',e=>{if(locked)look(e.movementX,e.movementY);else if(dragging){look(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY;}});
+function look(dx,dy){player.yaw-=dx*.0032;player.pitch=Math.max(-1.35,Math.min(1.35,player.pitch-dy*.0032));}
+canvas.addEventListener('dblclick',()=>{try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;});
+let tMove=null,tLook=null,stick=null;
+canvas.addEventListener('touchstart',e=>{for(const t of e.changedTouches){if(t.clientX<innerWidth*.45&&!tMove)tMove={id:t.identifier,x:t.clientX,y:t.clientY};else if(!tLook)tLook={id:t.identifier,x:t.clientX,y:t.clientY};}},{passive:true});
+canvas.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(tMove&&t.identifier===tMove.id)stick={x:Math.max(-1,Math.min(1,(t.clientX-tMove.x)/50)),y:Math.max(-1,Math.min(1,(t.clientY-tMove.y)/50))};else if(tLook&&t.identifier===tLook.id){look((t.clientX-tLook.x)*1.2,(t.clientY-tLook.y)*1.2);tLook.x=t.clientX;tLook.y=t.clientY;}}},{passive:true});
+canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches){if(tMove&&t.identifier===tMove.id){tMove=null;stick=null;}if(tLook&&t.identifier===tLook.id)tLook=null;}},{passive:true});
+
+// ---------- loop ----------
+let last=performance.now();
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(renderer.xr.isPresenting){xrFrame(dt);return;}
+  let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(keys.ArrowLeft)player.yaw+=1.6*dt;if(keys.ArrowRight)player.yaw-=1.6*dt;
+  if(stick){f=-stick.y;s=stick.x;}
+  const sp=(keys.ShiftLeft||keys.ShiftRight?5:2.4)*dt;
+  if(free){const sp2=(keys.ShiftLeft||keys.ShiftRight?10:4)*dt,cp=Math.cos(player.pitch),fx=-Math.sin(player.yaw)*cp,fy=Math.sin(player.pitch),fz=-Math.cos(player.yaw)*cp,rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);
+    fc.x+=(fx*f+rx*s)*sp2;fc.y+=(fy*f+((keys.KeyE?1:0)-(keys.KeyQ?1:0)))*sp2;fc.z+=(fz*f+rz*s)*sp2;fc.y=Math.max(-.3,fc.y);}
+  else if(!overview&&(f||s)){const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw),rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);
+    let dx=fx*f+rx*s,dz=fz*f+rz*s;const l=Math.hypot(dx,dz);walk(dx/l*sp,dz/l*sp);}
+  camY+=(player.y+player.eye-camY)*Math.min(1,dt*12);
+  if(overview){cam.position.set(0,46,.01);cam.rotation.set(-Math.PI/2,0,0,'YXZ');}
+  else if(free){cam.position.set(fc.x,fc.y,fc.z);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');marker.position.set(player.x,player.y+.8,player.z);}
+  else{cam.position.set(player.x,camY,player.z);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');}
+  composer.render();
+}
+
+// ---------- WebXR: VR 1:1 and table model ----------
+renderer.xr.enabled=true;
+const rig=new THREE.Group();scene.add(rig);rig.add(cam);
+const UP=new THREE.Vector3(0,1,0),hv=new THREE.Vector3(),AR_S0=.02;
+const HEMI0=[hemi.color.getHex(),hemi.groundColor.getHex(),hemi.intensity];
+let xrMode=null,arS=AR_S0,arRot=0,two=null,lastBoth=0,spotI=0,fast=true,ceilWas=true,fly=0;
+const arPos=new THREE.Vector3(0,.75,-.8);
+tog('#bFast',v=>{fast=v;});
+// Table mode: the hall is scaled and turned around its centre, which sits at arPos.
+function placeW(){
+  const ar=xrMode==='ar';
+  if(ar){W.scale.setScalar(arS);W.rotation.y=arRot;W.position.copy(arPos);}else{W.scale.setScalar(1);W.rotation.y=0;W.position.set(0,0,0);}
+  pls.forEach(p=>{p.distance=p.userData.d*(ar?arS:1);});
+}
+// No post-processing in XR, so tone mapping moves into the renderer. "Fast light" swaps the point lights for one ambient light.
+function xrLook(on){
+  renderer.outputEncoding=on?THREE.sRGBEncoding:THREE.LinearEncoding;
+  renderer.toneMapping=on?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=on?.66:1;
+  const lite=on&&fast;pls.forEach(p=>{p.visible=!lite;});
+  hemi.color.setHex(lite?0xd6ccff:HEMI0[0]);hemi.groundColor.setHex(lite?0x5a4a78:HEMI0[1]);hemi.intensity=lite?1.1:HEMI0[2];
+  scene.traverse(o=>{if(o.isMesh)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.needsUpdate=true;});});
+}
+const ctl=[0,1].map(i=>{const c=renderer.xr.getController(i);rig.add(c);c.userData={};
+  c.addEventListener('connected',e=>{c.userData.src=e.data;c.userData.hand=e.data.handedness;});
+  c.addEventListener('disconnected',()=>{c.userData={};});
+  c.addEventListener('selectstart',()=>{const u=c.userData;u.pinch=true;u.start=c.position.clone();u.prev=c.position.clone();u.t=performance.now();both();});
+  c.addEventListener('selectend',()=>{c.userData.pinch=false;});
+  return c;});
+const spotKeys=Object.keys(spots);
+function placeRig(){fly=0;rig.position.set(player.x,player.y,player.z);rig.rotation.set(0,player.yaw,0);}
+function both(){if(xrMode!=='vr')return;const a=ctl[0].userData,b=ctl[1].userData;
+  if(a.pinch&&b.pinch&&Math.abs(a.t-b.t)<350&&performance.now()-lastBoth>800){lastBoth=performance.now();a.pinch=b.pinch=false;spotI=(spotI+1)%spotKeys.length;go(spotKeys[spotI]);placeRig();}}
+// Turn around the viewer's own head, not around the rig origin.
+function turnRig(w){cam.getWorldPosition(hv);rig.position.sub(hv).applyAxisAngle(UP,w).add(hv);rig.rotation.y+=w;}
+const ramp=(d,max)=>Math.min(1,Math.max(0,(d-.02)/.13))*max;
+function arScale(){const a=ctl[0],b=ctl[1];const on=a.userData.pinch&&b.userData.pinch;
+  if(!on){if(two){if(!two.moved&&performance.now()-two.t<500){arS=AR_S0;arPos.set(0,.75,-.8);arRot=0;placeW();}two=null;}return false;}
+  const d=Math.max(.02,a.position.distanceTo(b.position));
+  if(!two)two={d,s:arS,t:performance.now(),moved:false};
+  else{if(!two.moved&&Math.abs(d/two.d-1)>.08){two.moved=true;two.d=d;two.s=arS;}
+    if(two.moved){const n=Math.min(.25,Math.max(.005,two.s*d/two.d));const mid=a.position.clone().add(b.position).multiplyScalar(.5);arPos.sub(mid).multiplyScalar(n/arS).add(mid);arS=n;placeW();}}
+  a.userData.prev.copy(a.position);b.userData.prev.copy(b.position);return true;}
+// On the floor, walls and sofas stop you and you follow steps and stairs; once you fly, nothing does.
+function xrMove(dx,dz){cam.getWorldPosition(hv);
+  const one=(ax,az)=>{if(fly>.3){rig.position.x+=ax;rig.position.z+=az;return;}
+    const ny=floorY(hv.x+ax,hv.z+az,player.y);if(ny-player.y>.45||blocked(hv.x,hv.z,ax,az,player.y))return;rig.position.x+=ax;rig.position.z+=az;hv.x+=ax;hv.z+=az;player.y=ny;};
+  one(dx,0);one(0,dz);}
+function xrFrame(dt){
+  if(xrMode==='ar'){
+    if(!arScale())for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const d=c.position.clone().sub(u.prev);u.prev.copy(c.position);
+      if(u.hand!=='right')arPos.add(d);else arRot+=d.x*5;placeW();}
+  }else{
+    for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const d=c.position.clone().sub(u.start);
+      if(u.hand!=='right'){const sp=ramp(d.length(),3);if(sp>0){d.normalize().multiplyScalar(sp*dt).applyQuaternion(rig.quaternion);
+          if(Math.abs(d.y)>.7*d.length())fly=Math.max(0,Math.min(14,fly+d.y));else xrMove(d.x,d.z);}}
+      else{const w=ramp(Math.abs(d.x),1.6);if(w>0)turnRig(-Math.sign(d.x)*w*dt);}}
+    const s=renderer.xr.getSession();if(s)for(const src of s.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<4)continue;const x=gp.axes[2],y=gp.axes[3];
+      if(src.handedness==='left'&&Math.hypot(x,y)>.15){const q=new THREE.Quaternion();cam.getWorldQuaternion(q);const e=new THREE.Euler().setFromQuaternion(q,'YXZ');
+        const v=new THREE.Vector3(x,0,y).applyAxisAngle(UP,e.y).multiplyScalar(2.6*dt);xrMove(v.x,v.z);}
+      if(src.handedness==='right'&&Math.abs(x)>.3)turnRig(-x*1.8*dt);}
+    cam.getWorldPosition(hv);player.x=hv.x;player.z=hv.z;
+    rig.position.y+=(player.y+fly-rig.position.y)*Math.min(1,dt*12);
+  }
+  renderer.render(scene,cam);
+}
+async function startXR(kind){let s;
+  try{s=await navigator.xr.requestSession(kind==='vr'?'immersive-vr':'immersive-ar',{optionalFeatures:['local-floor','hand-tracking']});
+    renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);
+    xrMode=kind;two=null;overview=false;free=false;marker.visible=false;$('#bFree').setAttribute('aria-pressed','false');
+    xrLook(true);
+    if(kind==='ar'){scene.background=null;renderer.setClearColor(0x000000,0);ceilWas=ceiling.visible;ceiling.visible=false;rig.position.set(0,0,0);rig.rotation.set(0,0,0);}
+    else placeRig();
+    placeW();
+    s.addEventListener('end',()=>{const ar=xrMode==='ar';xrMode=null;two=null;rig.position.set(0,0,0);rig.rotation.set(0,0,0);scene.background=BG;xrLook(false);placeW();if(ar)ceiling.visible=ceilWas;camY=player.y+player.eye;resize();});
+  }catch(e){xrMode=null;try{if(s)s.end();}catch(_){}$('#xrmsg').textContent='XR start failed: '+e.message;}
+}
+(async()=>{const m=$('#xrmsg');
+  if(!navigator.xr){m.textContent='No WebXR in this browser or window. On the Aura, open this page directly in Chrome.';return;}
+  let vr=false,ar=false;try{vr=await navigator.xr.isSessionSupported('immersive-vr');}catch(_){}try{ar=await navigator.xr.isSessionSupported('immersive-ar');}catch(_){}
+  $('#xrvr').disabled=!vr;$('#xrar').disabled=!ar;m.textContent=vr||ar?'WebXR ready.':'WebXR is not offered here (embedded page or no XR device).';})();
+$('#xrvr').onclick=()=>startXR('vr');$('#xrar').onclick=()=>startXR('ar');
+
+// ---------- start ----------
+build();resize();buildComposer();resize();go('Guest entry');
+window.__go=go;window.__fwd=(n,step)=>{const o=[];for(let i=0;i<n;i++){walk(-Math.sin(player.yaw)*step,-Math.cos(player.yaw)*step);if(i%Math.ceil(n/8)===0)o.push(player.x.toFixed(1)+"/"+player.y.toFixed(2)+"/"+player.z.toFixed(1));}o.push(player.x.toFixed(1)+"/"+player.y.toFixed(2)+"/"+player.z.toFixed(1));return o.join("  ");};window.__sats=sats;window.__wallR=wallR;window.__open=open;window.__free=(x,y,z,yaw,pitch)=>{free=true;overview=false;fc.x=x;fc.y=y;fc.z=z;player.yaw=yaw;player.pitch=pitch;};window.__over=v=>{overview=v;ceiling.visible=!v;};
+new THREE.GLTFLoader().load('props.glb',g=>{placeProps(g);$('#bar i').style.width='100%';$('#load').style.display='none';renderer.setAnimationLoop(loop);},
+  x=>{if(x.total)$('#lt').textContent='Loading decoration '+(x.loaded/1e6).toFixed(1)+' MB';},
+  e=>{$('#lt').textContent='Decoration could not be loaded; showing the hall without it.';setTimeout(()=>{$('#load').style.display='none';},1500);renderer.setAnimationLoop(loop);});
+})();
+</script>
+</body>
+</html>
