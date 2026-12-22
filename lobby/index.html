@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Revelry lobby walkthrough</title>
+<meta name="claude:search" content="Interactive 3D walkthrough of the Revelry Club VRChat lobby: walk through spawn, avatar check desk, partner tunnel, settings room and tea room in the browser. Dark purple and champagne gold night-club garden with wisteria, hydrangea and chandeliers. Like a game level viewer or virtual tour.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* Layout: full-bleed 3D canvas, slim control rail on the left, hint strip along the bottom. */
+:root{--bg:#0d0a1a;--panel:rgba(22,15,44,.82);--line:rgba(205,170,108,.35);--gold:#cdaa6c;--gold-hi:#ecd7a8;--violet:#8c6cf0;--fg:#efe9fb;--dim:#a99fc8;color-scheme:dark;
+--display:"Cormorant Garamond",Georgia,serif;--body:"Inter",system-ui,sans-serif}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--fg);font-family:var(--body);overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:0;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px}
+.rail{position:absolute;left:max(16px,env(safe-area-inset-left,0px));top:calc(16px + env(safe-area-inset-top,0px));width:228px;max-height:calc(100% - 90px);overflow:auto;pointer-events:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;backdrop-filter:blur(8px)}
+.rail h1{font:600 22px/1.1 var(--display);margin:0 0 2px;color:var(--gold-hi);letter-spacing:.02em}
+.rail p{margin:0 0 10px;font-size:12px;color:var(--dim)}
+.rail h2{font:600 10px/1 var(--body);letter-spacing:.14em;text-transform:uppercase;color:var(--gold);margin:12px 0 6px}
+.row{display:flex;flex-wrap:wrap;gap:6px}
+button{font:500 12px var(--body);color:var(--fg);background:rgba(140,108,240,.16);border:1px solid rgba(140,108,240,.45);border-radius:6px;padding:7px 9px;cursor:pointer}
+button:hover{background:rgba(140,108,240,.32)}button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+button[aria-pressed=true]{background:var(--gold);color:#1a1230;border-color:var(--gold)}
+#hint{position:absolute;left:0;right:0;bottom:calc(14px + env(safe-area-inset-bottom,0px));text-align:center;font-size:12px;color:var(--dim);padding:0 16px}
+#hint kbd{font:500 11px var(--body);border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--gold-hi)}
+#load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:var(--bg);z-index:5}
+#load b{font:600 28px var(--display);color:var(--gold-hi)}#bar{width:min(320px,70vw);height:3px;background:rgba(255,255,255,.12)}#bar i{display:block;height:100%;width:0;background:var(--gold)}
+#hold{position:absolute;left:50%;top:58%;transform:translateX(-50%);display:none;text-align:center;font-size:13px;color:var(--gold-hi)}
+#hold div{width:200px;height:6px;border:1px solid var(--gold);margin-top:6px}#hold i{display:block;height:100%;width:0;background:var(--gold)}
+#toast{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:calc(16px + env(safe-area-inset-top,0px));font-size:12px;color:var(--dim);max-width:260px;text-align:right}
+#stick{position:fixed;left:24px;bottom:calc(56px + env(safe-area-inset-bottom,0px));width:110px;height:110px;border-radius:50%;border:1px solid var(--line);display:none;pointer-events:none}
+#stick i{position:absolute;left:35px;top:35px;width:40px;height:40px;border-radius:50%;background:rgba(205,170,108,.45)}
+@media (max-width:640px){.rail{width:calc(100% - 32px);max-height:42%}}
+</style>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600&family=Inter:wght@400;500&display=swap">
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud">
+  <section class="rail" aria-label="Controls">
+    <h1>Revelry lobby</h1><p>Walk through the Phase 1 build in your browser. Lighting here is real-time; in VRChat it will be baked.</p>
+    <h2>Go to</h2>
+    <div class="row" id="tp"></div>
+    <h2>Try the system</h2>
+    <div class="row">
+      <button id="bStaff" aria-pressed="false">Staff mode</button>
+      <button id="bGate" aria-pressed="false">Gate 2 scanned</button>
+      <button id="bPot" aria-pressed="false">Potato mode</button>
+      <button id="bRoof" aria-pressed="true">Roofs</button>
+    </div>
+    <h2>Look</h2>
+    <div class="row"><button id="bBloom" aria-pressed="true">Glow</button><button id="bOver">Overview</button><button id="bFree">Free cam</button></div>
+    <h2>XR · XREAL Aura</h2>
+    <div class="row"><button id="xrvr" disabled>VR 1:1</button><button id="xrar" disabled>Table model 1:50</button><button id="bFast" aria-pressed="true">Fast light in XR</button></div>
+    <p id="xrmsg" style="margin:8px 0 0">Checking WebXR …</p>
+    <p style="margin:6px 0 0"><b>VR:</b> pinch left and move your hand = walk (straight up/down = fly), pinch right and move sideways = turn, pinch both briefly = next place, hold the right pinch 3 s at the Rules board = accept. <b>Table:</b> pinch left and drag = move, right sideways = rotate, pinch both and pull apart/together = bigger/smaller (1:200 to 1:4), tap both briefly = reset. Gamepad: sticks. The staff code cannot be typed in XR: switch on Staff mode first.</p>
+  </section>
+  <div id="toast"></div>
+  <button id="bHoldBtn" style="display:none;position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:9;padding:14px 22px;border-radius:30px;border:1px solid #d9b877;background:#2a1650;color:#f3e3bd;font:600 15px system-ui;touch-action:none">Hold here to accept the rules (or hold E)</button>
+  <div id="codeBox" style="display:none;position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:9;padding:12px 16px;border-radius:16px;border:1px solid #d9b877;background:#2a1650ee;color:#f3e3bd;font:14px Inter,sans-serif;text-align:center">Staff numpad <input id="codeIn" maxlength="4" inputmode="numeric" style="width:70px;margin:0 8px;padding:6px;border-radius:8px;border:1px solid #d9b877;background:#150a2e;color:#fff;text-align:center;font-size:16px;letter-spacing:3px"><button id="codeOk" style="padding:6px 14px;border-radius:14px;border:1px solid #d9b877;background:#d9b877;color:#2a1650;font-weight:600">OK</button><div style="font-size:11px;opacity:.7;margin-top:4px">demo code: 1234</div></div>
+  <div id="hold">Hold to accept<div><i></i></div></div>
+  <div id="hint"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk &nbsp; <kbd>Shift</kbd> run &nbsp; drag to look &nbsp; <kbd>E</kbd> hold 3 s at the Rules board &nbsp; double-click for mouse look</div>
+</div>
+<div id="stick"><i></i></div>
+<div id="load"><b>Revelry lobby</b><div id="bar"><i></i></div><span id="lt" style="font-size:12px;color:var(--dim)">Loading model</span></div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/EffectComposer.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/RenderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/ShaderPass.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/CopyShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/shaders/LuminosityHighPassShader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/postprocessing/UnrealBloomPass.js"></script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+const canvas=$('#c');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.outputEncoding=THREE.LinearEncoding;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x07040f);
+const cam=new THREE.PerspectiveCamera(68,1,.05,120);
+const player={x:0,z:2,yaw:0,pitch:0,h:1.62};window.player=player;
+const R=.3;
+// ---------- post: bloom + filmic tone map + gamma ----------
+const ToneGamma={uniforms:{tDiffuse:{value:null},exposure:{value:.66}},vertexShader:'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+ fragmentShader:'uniform sampler2D tDiffuse;uniform float exposure;varying vec2 vUv;vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}void main(){vec4 c=texture2D(tDiffuse,vUv);vec3 m=aces(c.rgb*exposure);gl_FragColor=vec4(pow(m,vec3(1./2.2)),1.);}'};
+let composer,bloom,useBloom=true;
+function buildComposer(){
+  const size=renderer.getSize(new THREE.Vector2());
+  const rt=new THREE.WebGLRenderTarget(size.x*renderer.getPixelRatio(),size.y*renderer.getPixelRatio(),{type:THREE.HalfFloatType,format:THREE.RGBAFormat,encoding:THREE.LinearEncoding});
+  composer=new THREE.EffectComposer(renderer,rt);
+  composer.addPass(new THREE.RenderPass(scene,cam));
+  bloom=new THREE.UnrealBloomPass(new THREE.Vector2(size.x,size.y),.4,.7,.9); composer.addPass(bloom);
+  composer.addPass(new THREE.ShaderPass(ToneGamma));
+}
+function resize(){if(renderer.xr.isPresenting)return;const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();if(composer){composer.setSize(w,h);}}
+addEventListener('resize',resize);
+// ---------- lights ----------
+const hemi=new THREE.HemisphereLight(0x4a3a90,0x0e0820,.3);scene.add(hemi);
+// W holds everything that belongs to the model, so the table mode can scale and move it as one.
+const W=new THREE.Group();scene.add(W);const pls=[];
+let lightsMeta=null;
+function addLights(meta){
+  const cfg={Amber:[0xffa848,.6,6],Cream:[0xffe2b0,.45,8],Violet:[0x7a4dff,.6,6]};
+  meta.lights.forEach(l=>{const c=cfg[l.k]||cfg.Violet;const p=new THREE.PointLight(c[0],c[1],c[2],1.6);p.position.set(l.p[0],l.p[1],l.p[2]);p.userData.d=c[2];W.add(p);pls.push(p);});
+}
+window.addEventListener('error',e=>{const t=document.getElementById('lt');if(t)t.textContent='Error: '+(e.message||'load failed')+' (please screenshot this)';});
+window.addEventListener('unhandledrejection',e=>{const t=document.getElementById('lt');if(t)t.textContent='Error: '+String(e.reason)+' (please screenshot this)';});
+// ---------- loading ----------
+let root,colRoot,colMeshes=[],named={},decorGroups=[],roofs=[];
+const setProg=(f,t)=>{$('#bar i').style.width=(f*100).toFixed(0)+'%';if(t)$('#lt').textContent=t;};
+function fixMaterials(obj){
+  const emis={M_GlowAmber:3.2,M_GlowCream:1.5,M_GlowViolet:3.0,M_Wing:1.6,M_Logo_Front:1.1,M_Rules:.9,M_Signs:.9,M_FloorInlay_Spawn:1.2,M_FloorInlay_Lobby:1.2,M_FloorInlay_Settings:1.2,M_FloorInlay_Tea:1.2,M_FloorInlay_Staff:1.2,M_Poster:.5,M_Tea:1.2,M_Crystal:.5,M_Logo_Side:.5,M_Butterfly:1.5};
+  const seen=new Set();
+  obj.traverse(o=>{
+    if(!o.isMesh)return; named[o.name]=o;
+    (Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{
+      if(seen.has(m))return; seen.add(m);
+      if(emis[m.name]!==undefined)m.emissiveIntensity=emis[m.name]*.6;
+      if(m.name==='M_Plants'||m.name==='M_Signs'||m.name==='M_Flora'||m.name==='M_Butterfly'||m.name==='M_ButterflyLav'){m.alphaTest=.5;m.transparent=false;m.side=THREE.DoubleSide;}
+      if(m.name==='M_SmokedGlass'){m.transparent=true;m.opacity=.28;m.depthWrite=false;}
+      if(m.name==='M_GateVeil'){m.transparent=true;m.opacity=.25;m.depthWrite=false;m.side=THREE.DoubleSide;}
+      if(m.name==='M_Crystal'){m.transparent=true;m.opacity=.6;m.depthWrite=false;m.side=THREE.DoubleSide;}
+      if(m.name==='M_Bloom'){m.roughness=.9;m.metalness=0;}
+      if(m.name==='M_FloorPaver'||m.name.indexOf('M_FloorInlay')===0){m.roughness=.55;}
+      m.needsUpdate=true;
+    });
+  });
+}
+async function getGlb(name,label,f0,f1){
+  const r=await fetch(name);if(!r.ok)throw new Error(name+' HTTP '+r.status);
+  const len=+r.headers.get('content-length')||0,rd=r.body.getReader(),parts=[];let got=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;parts.push(value);got+=value.length;if(len)setProg(f0+(f1-f0)*Math.min(1,got/len),label+' '+(got/1e6).toFixed(1)+' MB');}
+  return await new Blob(parts).arrayBuffer();
+}
+function parseGlb(loader,buf){return new Promise((ok,no)=>loader.parse(buf,'',ok,no));}
+async function load(){
+  try{
+    const loader=new THREE.GLTFLoader();
+    const meta=await (await fetch('meta.json')).json();lightsMeta=meta;addLights(meta);
+    const g=await parseGlb(loader,await getGlb('colliders.glb','Loading colliders',0,.05));
+    colRoot=g.scene;colRoot.traverse(o=>{if(o.isMesh){o.material=new THREE.MeshBasicMaterial({side:THREE.DoubleSide});colMeshes.push(o);}});colRoot.updateMatrixWorld(true);
+    const buf=await getGlb('lobby.glb','Loading model',.05,.8);setProg(.85,'Building scene');
+    const g2=await parseGlb(loader,buf);root=g2.scene;fixMaterials(root);W.add(root);
+    ['GRP_Flowers','GRP_Wisteria','GRP_Garlands','GRP_Butterflies','GRP_FairyLights','GRP_WingPanels'].forEach(n=>{root.traverse(o=>{if(o.name===n)decorGroups.push(o);});});
+    root.traverse(o=>{if(o.name.indexOf('ROOF_')===0)roofs.push(o);});
+    setProg(1,'Ready');buildComposer();resize();go('Spawn');$('#load').style.display='none';renderer.setAnimationLoop(loop);
+  }catch(e){$('#lt').textContent='Could not load the model: '+(e&&e.message||e);}
+}
+// ---------- collision ----------
+const ray=new THREE.Raycaster();ray.near=0;
+let activeCols=()=>colMeshes.filter(m=>!m.userData.off);
+function blocked(x,z,dx,dz){
+  const d=Math.hypot(dx,dz);if(d<1e-6)return false;const dir=new THREE.Vector3(dx/d,0,dz/d);const side=new THREE.Vector3(-dir.z,0,dir.x);
+  const targets=activeCols();
+  for(const h of [.25,.9,1.5]){for(const s of [-.7,0,.7]){
+    ray.set(new THREE.Vector3(x+side.x*R*s,h,z+side.z*R*s),dir);ray.far=R+d;
+    if(ray.intersectObjects(targets,false).length)return true;}}
+  return false;
+}
+// ---------- input ----------
+const keys={};let dragging=false,lx=0,ly=0,locked=false,stick=null;
+addEventListener('keydown',e=>{if(e.repeat)return;keys[e.code]=1;if(e.code==='KeyE')holdStart();});
+addEventListener('keyup',e=>{keys[e.code]=0;if(e.code==='KeyE')holdEnd();});
+canvas.addEventListener('mousedown',e=>{dragging=true;lx=e.clientX;ly=e.clientY;});
+addEventListener('mouseup',()=>dragging=false);
+addEventListener('mousemove',e=>{if(locked){look(e.movementX,e.movementY);}else if(dragging){look(e.clientX-lx,e.clientY-ly);lx=e.clientX;ly=e.clientY;}});
+function look(dx,dy){player.yaw-=dx*.0032;player.pitch=Math.max(-1.35,Math.min(1.35,player.pitch-dy*.0032));}
+canvas.addEventListener('dblclick',()=>{try{const p=canvas.requestPointerLock();if(p&&p.catch)p.catch(()=>{});}catch(e){}});
+document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===canvas;});
+const stickEl=$('#stick');let touchMove=null,touchLook=null;
+canvas.addEventListener('touchstart',e=>{for(const t of e.changedTouches){if(t.clientX<innerWidth*.45&&!touchMove){touchMove={id:t.identifier,x:t.clientX,y:t.clientY};stickEl.style.display='block';stickEl.style.left=(t.clientX-55)+'px';stickEl.style.top=(t.clientY-55)+'px';stickEl.style.bottom='auto';}else if(!touchLook){touchLook={id:t.identifier,x:t.clientX,y:t.clientY};}}},{passive:true});
+canvas.addEventListener('touchmove',e=>{for(const t of e.changedTouches){if(touchMove&&t.identifier===touchMove.id){stick={x:Math.max(-1,Math.min(1,(t.clientX-touchMove.x)/50)),y:Math.max(-1,Math.min(1,(t.clientY-touchMove.y)/50))};stickEl.firstElementChild.style.transform='translate('+stick.x*30+'px,'+stick.y*30+'px)';}else if(touchLook&&t.identifier===touchLook.id){look((t.clientX-touchLook.x)*1.2,(t.clientY-touchLook.y)*1.2);touchLook.x=t.clientX;touchLook.y=t.clientY;}}},{passive:true});
+canvas.addEventListener('touchend',e=>{for(const t of e.changedTouches){if(touchMove&&t.identifier===touchMove.id){touchMove=null;stick=null;stickEl.style.display='none';stickEl.firstElementChild.style.transform='';}if(touchLook&&t.identifier===touchLook.id)touchLook=null;}},{passive:true});
+// ---------- teleports ----------
+const spots={'Spawn':[0,2,0],'Gate 1 / Rules':[0,-3.6,0],'Lobby':[0.2,-6.3,0],'Avatar desk':[1.0,-9.64,Math.PI/2],'Behind desk':[-3.0,-9.64,-Math.PI/2],'Tunnel':[0.5,-14.6,0],'Settings':[3.7,-21.4,0],'Tea room':[2.4,-23.9,Math.PI/2],'Staff room':[-6.2,0.0,Math.PI/2*-1]};
+Object.keys(spots).forEach(k=>{const b=document.createElement('button');b.textContent=k;b.onclick=()=>go(k);$('#tp').appendChild(b);});
+function go(k){const s=spots[k];overview=false;player.x=s[0];player.z=s[1];player.yaw=s[2];player.pitch=0;}
+// ---------- system simulation ----------
+let rulesOpen=false,holding=false,holdT=0,staff=false;
+function toast(t){$('#toast').textContent=t;clearTimeout(toast.t);toast.t=setTimeout(()=>$('#toast').textContent='',4000);}
+function nearRules(){return Math.abs(player.z-(-4.42))<2.0&&Math.abs(player.x)<1.5;}
+function holdStart(){if(holding)return;if(!rulesOpen&&nearRules()){holding=true;holdT=0;$('#hold').style.display='block';}}
+const hb=document.getElementById('bHoldBtn');
+hb.addEventListener('pointerdown',e=>{e.preventDefault();holdStart();});['pointerup','pointerleave','pointercancel'].forEach(n=>hb.addEventListener(n,()=>holdEnd()));
+setInterval(()=>{hb.style.display=(!rulesOpen&&!staff&&nearRules())?'block':'none';},150);
+function holdEnd(){holding=false;$('#hold').style.display='none';if(named.Rules_Progress)named.Rules_Progress.scale.x=0.0001;}
+function setOff(name,off){colMeshes.forEach(m=>{if(m.name===name||m.name.indexOf(name)===0)m.userData.off=off;});}
+function applyAccess(){
+  const gateOpen=$('#bGate').getAttribute('aria-pressed')==='true'||staff;
+  setOff('COL_Gate2',gateOpen);if(named.Gate2_Veil)named.Gate2_Veil.visible=!gateOpen;
+  setOff('COL_StaffWall',staff);setOff('COL_StaffRope',staff);
+  setOff('COL_Rules',rulesOpen||staff);
+  ['Rules_Panel','Rules_Progress','Rules_Frame'].forEach(n=>{if(named[n])named[n].visible=!(rulesOpen||staff)||n==='Rules_Frame'&&false;});
+}
+function tog(id,fn){const b=$(id);b.onclick=()=>{const v=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',v);fn(v);};}
+tog('#bStaff',v=>{staff=v;applyAccess();toast(v?'Staff: the rope and Gate 2 no longer block you.':'Guest mode.');});
+tog('#bGate',v=>{applyAccess();toast(v?'A staff member scanned you: Gate 2 stays open for you.':'Gate 2 closed. Change avatar and you are reset.');});
+tog('#bPot',v=>{decorGroups.forEach(g=>g.visible=!v);toast(v?'Potato mode: flowers, garlands, butterflies and fairy lights hidden.':'Decoration on.');});
+tog('#bRoof',v=>{roofs.forEach(r=>r.visible=v);});
+tog('#bBloom',v=>{bloom.strength=v?.4:0;});
+let free=false;const fc={x:0,y:3,z:0};
+const marker=new THREE.Mesh(new THREE.CylinderGeometry(.2,.24,1.5,12),new THREE.MeshBasicMaterial({color:0xe8c98a}));marker.visible=false;scene.add(marker);
+$('#bFree').onclick=()=>{free=!free;$('#bFree').setAttribute('aria-pressed',free);marker.visible=free;if(free){overview=false;fc.x=player.x+Math.sin(player.yaw)*2.2;fc.z=player.z+Math.cos(player.yaw)*2.2;fc.y=player.h+1.2;player.pitch=-.3;toast('Free cam: WASD fly, Q/E down/up, Shift faster, drag to look. The gold figure is you.');}else player.pitch=0;};
+let overview=false;$('#bOver').onclick=()=>{overview=!overview;if(overview&&free){free=false;$('#bFree').setAttribute('aria-pressed','false');marker.visible=false;}if(overview){roofs.forEach(r=>r.visible=false);$('#bRoof').setAttribute('aria-pressed','false');}};
+
+// ---------- staff numpad: tea cup appears only after the right code ----------
+let teaShown=false;
+setInterval(()=>{
+  if(named.Staff_Tea_Cup&&!window._teaInit){named.Staff_Tea_Cup.visible=false;window._teaInit=true;}
+  const a=lightsMeta&&lightsMeta.anchors&&lightsMeta.anchors.StaffCode;if(!a)return;
+  const near=Math.hypot(player.x-a[0],player.z-a[2])<1.9&&!teaShown;
+  $('#codeBox').style.display=near?'block':'none';
+},200);
+$('#codeOk').onclick=()=>{const v=$('#codeIn').value;if(v==='1234'){teaShown=true;if(named.Staff_Tea_Cup)named.Staff_Tea_Cup.visible=true;$('#codeBox').style.display='none';toast('Code accepted: the tea cup appears on the pedestal. Drinking it will warp you to the Main Hall (not built yet).');}else{toast('Wrong code.');$('#codeIn').value='';}};
+// ---------- loop ----------
+let last=performance.now(),flyY=0;
+function loop(t){
+  const dt=Math.min(.05,(t-last)/1000);last=t;
+  if(renderer.xr.isPresenting){xrFrame(dt);return;}
+  let f=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0),s=(keys.KeyD?1:0)-(keys.KeyA?1:0);
+  if(keys.ArrowLeft)player.yaw+=1.6*dt;if(keys.ArrowRight)player.yaw-=1.6*dt;
+  if(stick){f=-stick.y;s=stick.x;}
+  const sp=(keys.ShiftLeft||keys.ShiftRight?4.2:2.1)*dt;
+  if(free){const sp2=(keys.ShiftLeft||keys.ShiftRight?7:3)*dt,cp=Math.cos(player.pitch),fx=-Math.sin(player.yaw)*cp,fy=Math.sin(player.pitch),fz=-Math.cos(player.yaw)*cp,rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);
+    fc.x+=(fx*f+rx*s)*sp2;fc.y+=(fy*f+((keys.KeyE?1:0)-(keys.KeyQ?1:0)))*sp2;fc.z+=(fz*f+rz*s)*sp2;fc.y=Math.max(.3,fc.y);}
+  else if(!overview&&(f||s)){
+    const fx=-Math.sin(player.yaw),fz=-Math.cos(player.yaw),rx=Math.cos(player.yaw),rz=-Math.sin(player.yaw);
+    let dx=(fx*f+rx*s),dz=(fz*f+rz*s);const l=Math.hypot(dx,dz);dx=dx/l*sp;dz=dz/l*sp;
+    if(!blocked(player.x,player.z,dx,0))player.x+=dx;if(!blocked(player.x,player.z,0,dz))player.z+=dz;
+  }
+  if(holding){holdT+=dt;$('#hold i').style.width=Math.min(100,holdT/3*100)+'%';if(named.Rules_Progress)named.Rules_Progress.scale.x=Math.max(.0001,Math.min(1,holdT/3));
+    if(holdT>=3){rulesOpen=true;holding=false;$('#hold').style.display='none';applyAccess();toast('Rules accepted: the board disappears for you.');}}
+  if(overview){cam.position.set(0,25,-9);cam.rotation.set(-Math.PI/2+.02,0,0,'YXZ');cam.rotation.y=0;cam.position.z=-10.5;}
+  else if(free){cam.position.set(fc.x,fc.y,fc.z);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');marker.position.set(player.x,.8,player.z);}
+  else{cam.position.set(player.x,player.h,player.z);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');}
+  composer.render();
+}
+// ---------- WebXR: VR 1:1 and table model ----------
+renderer.xr.enabled=true;
+const rig=new THREE.Group();scene.add(rig);rig.add(cam);
+const UP=new THREE.Vector3(0,1,0),hv=new THREE.Vector3(),BG=scene.background,CEN=new THREE.Vector3(0,0,-10.5),AR_S0=.02;
+const HEMI0=[hemi.color.getHex(),hemi.groundColor.getHex(),hemi.intensity];
+let xrMode=null,arS=AR_S0,arRot=0,two=null,lastBoth=0,spotI=0,fast=true,roofWas=true;
+const arPos=new THREE.Vector3(0,.75,-.7);
+tog('#bFast',v=>{fast=v;});
+// Table mode: the model is scaled and turned around its centre, which sits at arPos.
+function placeW(){
+  const ar=xrMode==='ar';
+  if(ar){W.scale.setScalar(arS);W.rotation.y=arRot;W.position.copy(CEN).multiplyScalar(arS).applyAxisAngle(UP,arRot).negate().add(arPos);}
+  else{W.scale.setScalar(1);W.rotation.y=0;W.position.set(0,0,0);}
+  pls.forEach(p=>{p.distance=p.userData.d*(ar?arS:1);});
+}
+// No post-processing in XR, so tone mapping moves into the renderer. "Fast light" swaps the 29 point lights for one ambient light.
+function xrLook(on){
+  renderer.outputEncoding=on?THREE.sRGBEncoding:THREE.LinearEncoding;
+  renderer.toneMapping=on?THREE.ACESFilmicToneMapping:THREE.NoToneMapping;renderer.toneMappingExposure=on?.66:1;
+  const lite=on&&fast;pls.forEach(p=>{p.visible=!lite;});
+  hemi.color.setHex(lite?0xd6ccff:HEMI0[0]);hemi.groundColor.setHex(lite?0x5a4a78:HEMI0[1]);hemi.intensity=lite?1.1:HEMI0[2];
+  scene.traverse(o=>{if(o.isMesh)(Array.isArray(o.material)?o.material:[o.material]).forEach(m=>{m.needsUpdate=true;});});
+}
+const ctl=[0,1].map(i=>{const c=renderer.xr.getController(i);rig.add(c);c.userData={};
+  c.addEventListener('connected',e=>{c.userData.src=e.data;c.userData.hand=e.data.handedness;});
+  c.addEventListener('disconnected',()=>{c.userData={};});
+  c.addEventListener('selectstart',()=>{const u=c.userData;u.pinch=true;u.start=c.position.clone();u.prev=c.position.clone();u.t=performance.now();
+    if(xrMode==='vr'&&u.hand==='right')holdStart();both();});
+  c.addEventListener('selectend',()=>{c.userData.pinch=false;if(c.userData.hand==='right')holdEnd();});
+  return c;});
+const spotKeys=Object.keys(spots);
+function placeRig(){rig.position.set(player.x,0,player.z);rig.rotation.set(0,player.yaw,0);}
+function both(){if(xrMode!=='vr')return;const a=ctl[0].userData,b=ctl[1].userData;
+  if(a.pinch&&b.pinch&&Math.abs(a.t-b.t)<350&&performance.now()-lastBoth>800){lastBoth=performance.now();a.pinch=b.pinch=false;holdEnd();
+    spotI=(spotI+1)%spotKeys.length;go(spotKeys[spotI]);placeRig();}}
+// Turn around the viewer's own head, not around the rig origin.
+function turnRig(w){cam.getWorldPosition(hv);rig.position.sub(hv).applyAxisAngle(UP,w).add(hv);rig.rotation.y+=w;}
+const ramp=(d,max)=>Math.min(1,Math.max(0,(d-.02)/.13))*max;
+function arScale(){const a=ctl[0],b=ctl[1];const on=a.userData.pinch&&b.userData.pinch;
+  if(!on){if(two){if(!two.moved&&performance.now()-two.t<500){arS=AR_S0;arPos.set(0,.75,-.7);arRot=0;placeW();}two=null;}return false;}
+  const d=Math.max(.02,a.position.distanceTo(b.position));
+  if(!two)two={d,s:arS,t:performance.now(),moved:false};
+  else{if(!two.moved&&Math.abs(d/two.d-1)>.08){two.moved=true;two.d=d;two.s=arS;}
+    if(two.moved){const n=Math.min(.25,Math.max(.005,two.s*d/two.d));const mid=a.position.clone().add(b.position).multiplyScalar(.5);
+      arPos.sub(mid).multiplyScalar(n/arS).add(mid);arS=n;placeW();}}
+  a.userData.prev.copy(a.position);b.userData.prev.copy(b.position);return true;}
+function xrFrame(dt){
+  if(xrMode==='ar'){
+    if(!arScale())for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const d=c.position.clone().sub(u.prev);u.prev.copy(c.position);
+      if(u.hand!=='right')arPos.add(d);else arRot+=d.x*5;placeW();}
+  }else{
+    for(const c of ctl){const u=c.userData;if(!u.src||!u.pinch)continue;const d=c.position.clone().sub(u.start);
+      if(u.hand!=='right'){const sp=ramp(d.length(),3);if(sp>0){d.normalize().multiplyScalar(sp*dt).applyQuaternion(rig.quaternion);
+          if(Math.abs(d.y)>.7*d.length())rig.position.y=Math.max(0,Math.min(12,rig.position.y+d.y));
+          else xrMove(d.x,d.z);}}
+      else{const w=ramp(Math.abs(d.x),1.6);if(w>0)turnRig(-Math.sign(d.x)*w*dt);}}
+    const s=renderer.xr.getSession();if(s)for(const src of s.inputSources){const gp=src.gamepad;if(!gp||gp.axes.length<4)continue;const x=gp.axes[2],y=gp.axes[3];
+      if(src.handedness==='left'&&Math.hypot(x,y)>.15){const q=new THREE.Quaternion();cam.getWorldQuaternion(q);const e=new THREE.Euler().setFromQuaternion(q,'YXZ');
+        const v=new THREE.Vector3(x,0,y).applyAxisAngle(UP,e.y).multiplyScalar(2.4*dt);xrMove(v.x,v.z);}
+      if(src.handedness==='right'&&Math.abs(x)>.3)turnRig(-x*1.8*dt);}
+    cam.getWorldPosition(hv);player.x=hv.x;player.z=hv.z;
+    if(holding){holdT+=dt;if(named.Rules_Progress)named.Rules_Progress.scale.x=Math.max(.0001,Math.min(1,holdT/3));
+      if(holdT>=3){rulesOpen=true;holding=false;applyAccess();}}
+  }
+  renderer.render(scene,cam);
+}
+// Walls and gates stop you while you are on the floor; once you fly above head height they do not.
+function xrMove(dx,dz){cam.getWorldPosition(hv);const fly=rig.position.y>.3;
+  if(fly||!blocked(hv.x,hv.z,dx,0)){rig.position.x+=dx;hv.x+=dx;}
+  if(fly||!blocked(hv.x,hv.z,0,dz))rig.position.z+=dz;}
+async function startXR(kind){let s;
+  try{s=await navigator.xr.requestSession(kind==='vr'?'immersive-vr':'immersive-ar',{optionalFeatures:['local-floor','hand-tracking']});
+    renderer.xr.setReferenceSpaceType('local-floor');await renderer.xr.setSession(s);
+    xrMode=kind;two=null;overview=false;free=false;marker.visible=false;$('#bFree').setAttribute('aria-pressed','false');
+    xrLook(true);
+    if(kind==='ar'){scene.background=null;renderer.setClearColor(0x000000,0);roofWas=$('#bRoof').getAttribute('aria-pressed')==='true';roofs.forEach(r=>{r.visible=false;});
+      rig.position.set(0,0,0);rig.rotation.set(0,0,0);}
+    else placeRig();
+    placeW();
+    s.addEventListener('end',()=>{const ar=xrMode==='ar';xrMode=null;two=null;holdEnd();rig.position.set(0,0,0);rig.rotation.set(0,0,0);
+      scene.background=BG;xrLook(false);placeW();if(ar)roofs.forEach(r=>{r.visible=roofWas;});resize();});
+  }catch(e){xrMode=null;try{if(s)s.end();}catch(_){}$('#xrmsg').textContent='XR start failed: '+e.message;}
+}
+(async()=>{const m=$('#xrmsg');
+  if(!navigator.xr){m.textContent='No WebXR in this browser or window. On the Aura, open this page directly in Chrome.';return;}
+  let vr=false,ar=false;try{vr=await navigator.xr.isSessionSupported('immersive-vr');}catch(_){}try{ar=await navigator.xr.isSessionSupported('immersive-ar');}catch(_){}
+  $('#xrvr').disabled=!vr;$('#xrar').disabled=!ar;m.textContent=vr||ar?'WebXR ready.':'WebXR is not offered here (embedded page or no XR device).';})();
+$('#xrvr').onclick=()=>startXR('vr');$('#xrar').onclick=()=>startXR('ar');
+
+resize();load();
+})();
+</script>
+
+</body></html>
