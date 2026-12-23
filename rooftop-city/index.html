@@ -134,6 +134,7 @@ M.M_Logo_Side=M.gold;M.M_Gold=M.gold;M.M_GlowCream=M.cream;M.M_Stone=M.stone;
 
 // ---------- layout: two rooftops and a bridge (metres). Arrival and check keep the lobby model's own coordinates. ----------
 const RA={x1:-9,x2:9,z1:-14.5,z2:5},BR={x1:-1.6,x2:1.6,z1:-24.5,z2:-14.5},RB={x1:-13.5,x2:13.5,z1:-46.5,z2:-24.5};
+const FOREST=false;                              // set by the build: the forest variant has no tower, elevator or balustrades
 const CEN=new THREE.Vector3(0,0,-19);            // centre of the whole site, used by the table model
 const CHECK=[0,-9.65];                           // check terrace
 const LIFT={x:1.25,z1:5,z2:7.5,h:2.6,door:.75}; // elevator cabin on the outside of roof A; its door opens into the first pavilion
@@ -146,7 +147,7 @@ const NOOKS=[[-4.6,-28.4,0,"a"],[-10.6,-27.6,0,"g"],[-8.6,-33.2,0,"c"],[-10.9,-3
   [3.6,-27.6,Math.PI,"b"],[7.6,-30.2,Math.PI,"a"],[3.9,-34.6,Math.PI,"g"],[7.8,-38.2,Math.PI,"c"]];
 const ISLES=[[0,-32.2],[-7.5,-43.2],[7.5,-43.2],[11.6,-26.4]]; // round flower beds with a clipped tree
 const skyG=new THREE.Group();scene.add(skyG);let skyOn=true;
-scene.fog=new THREE.FogExp2(0x0b0818,.0026);
+scene.fog=FOREST?new THREE.FogExp2(0x060a12,.017):new THREE.FogExp2(0x0b0818,.0026);
 Object.assign(M,{
   inlayTea:S({map:tex('T_Floor_Tea.jpg',1),normalMap:tex('N_Floor_Tea.jpg'),emissiveMap:tex('T_Floor_Tea_Emit.jpg',1),emissive:c3(.5,.5,.5),emissiveIntensity:.72,roughness:.5,metalness:.02}),
   rules:S({map:tex('T_Rules.jpg',1),emissiveMap:tex('T_Rules.jpg',1),emissive:c3(.5,.5,.5),emissiveIntensity:.55,roughness:.6}),
@@ -165,9 +166,9 @@ M.M_SmokedGlass=M.glass;M.M_Velvet=M.velvet;M.M_DarkMetal=M.dark;M.M_FloorPaver=
 
 // ---------- where you can walk ----------
 const inR=(r,x,z,m)=>x>r.x1+m&&x<r.x2-m&&z>r.z1+m&&z<r.z2-m;
-function walkable(x,z){const m=.35;return inR(RA,x,z,m)||inR(RB,x,z,m)||(x>BR.x1+m&&x<BR.x2-m&&z>BR.z1-1&&z<BR.z2+1)||(Math.abs(x)<LIFT.x-.3&&z>LIFT.z1-1&&z<LIFT.z2-.3);}
+function walkable(x,z){const m=.35;return inR(RA,x,z,m)||inR(RB,x,z,m)||(x>BR.x1+m&&x<BR.x2-m&&z>BR.z1-1&&z<BR.z2+1)||(FOREST?Math.abs(x)<.9&&z>RA.z2-1&&z<12.2:Math.abs(x)<LIFT.x-.3&&z>LIFT.z1-1&&z<LIFT.z2-.3);}
 function floorY(x,z,y){
-  if(Math.abs(x)<LIFT.x&&z>LIFT.z1)return liftY;
+  if(!FOREST&&Math.abs(x)<LIFT.x&&z>LIFT.z1)return liftY;
   if(y<-1.6&&z>RA.z1-1)return BS.y;
   if(Math.abs(x)<ST.x&&z>ST.top&&z<ST.end+.1){if(z>=ST.bot)return -ST.n*ST.h;return -Math.min(ST.n,Math.ceil((z-ST.top)/(ST.bot-ST.top)*ST.n))*ST.h;}
   return 0;}
@@ -205,9 +206,10 @@ const ownG=new THREE.Group();skyG.add(ownG);     // the towers we stand on and t
 function sign(c,r,w,x,y,z,ry){const g=new THREE.PlaneGeometry(w,w/4),uv=g.attributes.uv;for(let i=0;i<4;i++)uv.setXY(i,(c+uv.getX(i))/2,1-(r+1-uv.getY(i))/8);return add(g,M.signs,x,y,z,ry);}
 function slab(x1,x2,z1,z2,o=.25){const w=x2-x1,d=z2-z1,cx=(x1+x2)/2,cz=(z1+z2)/2,g=new THREE.PlaneGeometry(w,d);g.rotateX(-Math.PI/2);
   const uv=g.attributes.uv,p=g.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i)+cx,p.getZ(i)+cz);add(g,M.paver,cx,0,cz);
-  add(Box(w+2*o,.5,d+2*o),M.dark,cx,-.26,cz);}
+  if(!FOREST)add(Box(w+2*o,.5,d+2*o),M.dark,cx,-.26,cz);}
 // roof edge: stone kerb, glass balustrade, gold handrail, a line of light at the foot
-function rail(x1,z1,x2,z2,strip=true){seg(x1,z1,x2,z2,.22,0,M.stone,.3);col(seg(x1,z1,x2,z2,1.05,.22,M.glass,.05));seg(x1,z1,x2,z2,.05,1.27,M.gold,.09);if(!strip)return;
+function rail(x1,z1,x2,z2,strip=true){if(FOREST&&strip){seg(x1,z1,x2,z2,.16,0,M.stone,.3);return;}   // in the forest a low stone edge is enough
+  seg(x1,z1,x2,z2,.22,0,M.stone,.3);col(seg(x1,z1,x2,z2,1.05,.22,M.glass,.05));seg(x1,z1,x2,z2,.05,1.27,M.gold,.09);if(!strip)return;
   const dx=x2-x1,dz=z2-z1,L=Math.hypot(dx,dz),cx=(x1+x2)/2,cz=(z1+z2)/2,nx=-dz/L,nz=dx/L,sg=Math.sign(-cx*nx+((cz>-19.6?-2.75:-35.5)-cz)*nz)||1; // towards the inside of the roof
   seg(x1+nx*.2*sg,z1+nz*.2*sg,x2+nx*.2*sg,z2+nz*.2*sg,.03,.005,M.amber,.05);}
 function edges(r,gaps){const g=gaps||{};
@@ -219,7 +221,7 @@ function edges(r,gaps){const g=gaps||{};
 // Guests only get the roof. Staff and dancers unlock the floor below (name on the list, or a code): backstage, past the avatar check.
 const RIDE_H=150,LG=new THREE.Group(),LC=new THREE.Group();W.add(LG);LG.add(LC);
 let ride=null,doorL,doorR,floorCv,floorTx,panCv,panTx,unlocked=false;
-const inLift=()=>Math.abs(player.x)<LIFT.x&&player.z>LIFT.z1,sm=u=>u*u*(3-2*u),levelName=()=>liftY<-1?'BACKSTAGE':'ROOF';
+const inLift=()=>!FOREST&&Math.abs(player.x)<LIFT.x&&player.z>LIFT.z1,sm=u=>u*u*(3-2*u),levelName=()=>liftY<-1?'BACKSTAGE':'ROOF';
 function drawFloor(v){const g=floorCv.getContext('2d');g.fillStyle='#07050c';g.fillRect(0,0,256,96);g.fillStyle='#ffb858';g.textAlign='center';g.textBaseline='middle';
   g.font='600 '+(typeof v==='number'?58:v.length>5?34:46)+'px Georgia,serif';g.fillText(typeof v==='number'?'\u25B2  '+v:v,128,50);floorTx.needsUpdate=true;}
 function drawPanel(){const g=panCv.getContext('2d');g.fillStyle='#0b0812';g.fillRect(0,0,128,224);g.textAlign='center';g.textBaseline='middle';
@@ -307,7 +309,9 @@ function topiary(x,z,s=1){col(add(Cyl(.32*s,.26*s,.4,16),M.stone,x,.2,z));add(Cy
 function build(){
   slab(RA.x1,RA.x2,RA.z1,RA.z2);edges(RA,{s:[BR.x1,BR.x2],n:[-LIFT.x-.3,LIFT.x+.3]});
   slab(RB.x1,RB.x2,ST.end+.1,RB.z2);slab(RB.x1,RB.x2,RB.z1,ST.top);slab(RB.x1,-ST.x,ST.top,ST.end+.1,0);slab(ST.x,RB.x2,ST.top,ST.end+.1,0);edges(RB,{n:[BR.x1,BR.x2]});
-  elevator();backstage();
+  if(FOREST){const g=new THREE.PlaneGeometry(2.4,PATH_END-RA.z2);g.rotateX(-Math.PI/2);const uv=g.attributes.uv,p=g.attributes.position,cz=(PATH_END+RA.z2)/2;for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i),p.getZ(i)+cz);add(g,M.paver,0,0,cz);
+    [-1,1].forEach(s=>seg(s*1.2,RA.z2,s*1.2,PATH_END,.03,.005,M.amber,.05));}
+  else{elevator();backstage();}
   // bridge
   {const w=BR.x2-BR.x1,d=BR.z2-BR.z1,cz=(BR.z1+BR.z2)/2;add(Box(w,.4,d),M.dark,0,-.2,cz);
     const g=new THREE.PlaneGeometry(w-.1,d);g.rotateX(-Math.PI/2);const uv=g.attributes.uv,p=g.attributes.position;for(let i=0;i<uv.count;i++)uv.setXY(i,p.getX(i),p.getZ(i)+cz);add(g,M.paver,0,.004,cz);
@@ -424,6 +428,7 @@ function placeProps(g){
     if(kind==='g')['TRIM_Tea','ROOF_Dome_Tea','Wisteria_Tea','FairyLights_Tea'].forEach(n=>put(n,x,z,0,1));
     else if(kind!=='b')['Planters_Tea','Flowers_Tea'].forEach(n=>put(n,x,z,GAP-f,1.5));});
   ISLES.forEach(([x,z],i)=>['Planters_Tea','Flowers_Tea'].forEach(n=>put(n,x,z,i*1.3,1)));
+  if(FOREST)[[0,9,0],[0,-5.5,1],[0,-19.5,2],[-2.4,-30,3],[-2.6,-40.5,4]].forEach(([x,z,r])=>put('Butterflies_Tea',x,z,r,1));   // butterflies mark the way
 }
 
 
